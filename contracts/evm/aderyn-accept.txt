@@ -11,3 +11,12 @@ state-variable-could-be-immutable
 unsafe-erc20-operation
 unused-public-function
 unspecific-solidity-pragma
+ecrecover
+large-numeric-literal
+missing-inheritance
+require-revert-in-loop
+return-bomb
+state-no-address-check
+todo
+unchecked-return
+uninitialized-local-variable

@@ -52,6 +52,15 @@ Aderyn 0.6.8 is built from the retained source archive (sha256 `2d4afdb52bae30f8
 - `state-variable-could-be-immutable`: the frontier arrays are filled in the constructor. A storage array cannot be `immutable`.
 - `push-zero-opcode` and `unspecific-solidity-pragma`: `foundry.toml` pins solc 0.8.28. The source pragma is `^0.8.24` so the same files compile on that pin. Target testnets are post-Shanghai.
 - `contract-locks-ether`, `strict-equality-contract-balance`, `state-change-without-event`, `unused-public-function`: these are on `CryticShade`, the Medusa harness, not on the pool.
+- `ecrecover`: `WorkBond._recover` rejects an EIP-2 malleable `s`, a `v` other than 27 or 28, and a zero signer. The fault id is the signed message, so a second encoding of the same signature cannot slash twice.
+- `large-numeric-literal`: the `10_000` basis-point denominators are named constants. `1e4` is the same value.
+- `missing-inheritance`: `ShadrToken` matches `IERC20` and `IShadrToken` without inheriting them. `ShadePool` already exposes `nullifiers(uint256)`. `INullifierView` is the read interface work-bond challenges use. The v1 pool is not rewritten to inherit it.
+- `require-revert-in-loop`: an epoch-leaf commit and a note hash revert the whole call when one item is bad. A partial commit would publish a root the circuit cannot open.
+- `return-bomb`: `ShadrTimelock.execute` forwards the queued call with the remaining gas. The target is chosen by the proposer and waits 14 days. A gas cap would fail governance calls that need the rest of the gas.
+- `state-no-address-check`: address zero is a real state. A zero proposer ossifies the timelock, and `renounce` writes it on purpose. A zero buyback swapper makes `sweepBurn` revert `NoSwapper`. `setSecurityFund` still rejects zero.
+- `todo`: `WorkBond.challengeCurator` reverts `NotImplemented`. The comment marks the compliance-layer fault path, which is reserved and covered by a test.
+- `unchecked-return`: `sync` ignores `poke`'s caught-up flag; keepers call `poke` when they need that flag. Account-tree inserts store the root. `sweepBurn` burns the SHADR balance that arrived and checks `minShadrOut`, rather than the swapper's return value. The allowance reset to zero after a checked `approve` is cleanup.
+- `uninitialized-local-variable`: `_sync`'s counter `n` starts at zero and is only the per-call epoch cap.
 
 Medusa 1.5.1 (tar.gz sha256 `ddfe1517ae9028ef9fc331b00f5a6a9d5406f3fcd11a715d60c6b6fb3e4546d3`) runs `contracts/evm/medusa.json` for 100 transactions or 120 seconds, two workers, sequence length 5. `useSlither` is false. Coverage stays on because 1.5.1 panics in the coverage tracer when coverage is disabled. The property prefix is `property_`. `transactionGasLimit` is 20_000_000 because a depth-20 Poseidon deposit is several million gas. The harness constructor is payable so Medusa can fund it. A local run passed `property_balance`, `property_root_known`, and the deposit assertion (445 calls, 0 failures). The campaign does not fuzz Groth16 witnesses. That is the malicious-prover script.
 

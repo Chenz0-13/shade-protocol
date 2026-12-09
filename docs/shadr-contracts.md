@@ -64,5 +64,6 @@ libraries. Init is NOT locked (testnet convenience, so pools can be registered w
 
 ## Security tooling
 
-Slither 0.11.6 with the repo config reports no medium or high findings on these contracts. Aderyn and Medusa were
-not run locally for this change; CI runs them.
+Slither 0.11.6 with the repo config reports no medium or high findings on these contracts. Aderyn 0.6.8
+findings on this change are the rule ids added to `contracts/evm/aderyn-accept.txt`. The reasons are in
+`docs/security-tooling.md`. Medusa still fuzzes `CryticShade` only.
