@@ -12,13 +12,22 @@ const UNIT = 1_000_000_000n; // 1 gwei per pool unit
 const REPO = "/workspace/shadr-contracts/repo";
 const FX = REPO + "/contracts/evm/test/fixtures/pq-pool";
 const OUT = REPO + "/contracts/evm/out";
-const OUTF = "/workspace/shader-pq/p3/results/s5-pool-v2-deploy.json";
+// DEPLOY_OUT: record file (resumable). SHARE_FROM: another record whose data contracts / verifier / p2code / hasher are reused
+// (only the steps listed in SHARE_KEYS are copied, so a fresh pool can share an already deployed verifier and hasher).
+const OUTF = process.env.DEPLOY_OUT || "/workspace/shader-pq/p3/results/s5-pool-v2-deploy.json";
+const SHARE_KEYS = (process.env.SHARE_KEYS || "programData,tablesData,verifier,p2code,hasher").split(",");
 const provider = new ethers.JsonRpcProvider(RPC, 46630, { staticNetwork: true });
 const wallet = new ethers.Wallet(JSON.parse(readFileSync("/workspace/shader-testnet-wallets/evm.json", "utf8")).privateKey, provider);
 const out = existsSync(OUTF) ? JSON.parse(readFileSync(OUTF, "utf8")) : {};
 const save = () => writeFileSync(OUTF, JSON.stringify(out, null, 2));
 if ((await provider.getNetwork()).chainId !== 46630n) throw new Error("not 46630");
 out.deployer = wallet.address;
+if (process.env.SHARE_FROM) {
+  const src = JSON.parse(readFileSync(process.env.SHARE_FROM, "utf8"));
+  out.tx = out.tx || {};
+  out.sharedFrom = process.env.SHARE_FROM;
+  for (const k of SHARE_KEYS) if (src.tx && src.tx[k] && !out.tx[k]) out.tx[k] = { ...src.tx[k], shared: true };
+}
 const art = (f, c) => JSON.parse(readFileSync(OUT + "/" + f + "/" + c + ".json", "utf8"));
 const nz = (hex) => { const b = Buffer.from(hex.replace(/^0x/, ""), "hex"); const n = b.filter((x) => x).length; return { bytes: b.length, nonzero: n }; };
 
@@ -54,7 +63,9 @@ if (mode === "deploy") {
   const va = art("PoolStarkVerifier.sol", "PoolStarkVerifier");
   const ver = await step("verifier", () => send("verifier", { data: va.bytecode.object + coder.encode(["address", "address"], [prog.address, tab.address]).slice(2) }));
   const ha = art("PoolRecordHasher.sol", "PoolRecordHasher");
-  const hs = await step("hasher", () => send("hasher", { data: ha.bytecode.object }));
+  // raw-bytecode Poseidon2 permutation (pinned by PoolPoseidon2Code.CODEHASH in the hasher constructor)
+  const p2 = await step("p2code", () => send("p2code", { data: dataInit(readFileSync(FX + "/p2code.hex", "utf8")) }));
+  const hs = await step("hasher", () => send("hasher", { data: ha.bytecode.object + coder.encode(["address"], [p2.address]).slice(2) }));
   const empty = readFileSync(FX + "/pool2/empty_root.txt", "utf8").trim();
   const pa = art("ShadePoolV2.sol", "ShadePoolV2");
   const pool = await step("pool", () => send("pool", { data: pa.bytecode.object + coder.encode(["address", "address", "uint256", "uint256"], [TIMELOCK, hs.address, UNIT, empty]).slice(2) }));
@@ -63,7 +74,7 @@ if (mode === "deploy") {
   // conservative testnet caps: batch 32, 0.001 ETH per epoch, 0.001 ETH TVL, exit bond 0.00001 ETH
   await step("setCaps", async () => send("setCaps", { to: pool.address, data: P.interface.encodeFunctionData("setCaps", [32, ethers.parseEther("0.001"), ethers.parseEther("0.001"), ethers.parseEther("0.00001")]) }));
   await step("lockInit", async () => send("lockInit", { to: pool.address, data: P.interface.encodeFunctionData("lockInit", []) }));
-  out.addresses = { programData: prog.address, tablesData: tab.address, verifier: ver.address, hasher: hs.address, pool: pool.address, timelock: TIMELOCK };
+  out.addresses = { programData: prog.address, tablesData: tab.address, verifier: ver.address, p2code: p2.address, hasher: hs.address, pool: pool.address, timelock: TIMELOCK };
   out.checks = { timelock: await P.timelock(), initializer: await P.initializer(), verifier: await P.verifier(), maxBatchItems: (await P.maxBatchItems()).toString() };
   save();
   console.log(JSON.stringify(out.addresses), JSON.stringify(out.checks));
