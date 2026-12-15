@@ -2,12 +2,35 @@
 
 The product name is Shader Protocol. Repository paths, the npm package `shade-protocol`, contract names such as `ShadePool`, and the `ShadeClient` SDK class are unchanged.
 
-TypeScript SDK and Circom circuit for a devnet shielded-note pool: Poseidon
-commitments, nullifiers, ECDH stealth addresses, Groth16 transfers, an
-operator dark pool, and a signed compliance layer.
+> **Testnet only, unaudited.** Shader Protocol is experimental software for devnet and testnet only. It has not been audited. The Groth16 proving keys are a single-party development setup. No token is offered and there is no token sale. Do not point this software at mainnet.
 
-This repository does not contain Rust crates. The protocol code lives in
-`src/`.
+TypeScript SDK and Circom circuit for a shielded-note pool: Poseidon
+commitments, nullifiers, hybrid post-quantum note delivery (note format v3),
+Groth16 transfers, an operator dark pool, and a signed compliance layer.
+Post-quantum work on Robinhood Chain testnet adds the ShaderPQGuard
+governance guard and pool v2, a hash-only pool with batched Plonky3 STARK
+proofs (Rust crates under `provers/`).
+
+## Papers and docs
+
+- Litepaper v3 (draft, 15 December 2026): [HTML](website/docs/litepaper.html) · [PDF](website/docs/litepaper.pdf) · [Markdown](website/docs/LITEPAPER.md)
+- Whitepaper v1 (draft, 16 December 2026): [HTML](website/docs/whitepaper.html) · [PDF](website/docs/whitepaper.pdf) · [Markdown](website/docs/WHITEPAPER.md)
+- Technical docs index: [website/docs/index.html](website/docs/index.html)
+- Design notes: [docs/](docs/)
+
+## Testnet status (December 2026)
+
+| Item | Status |
+| --- | --- |
+| Groth16 pools | Deployed on Solana devnet, Robinhood Chain testnet (46630), Elysium testnet (99801) and NEAR testnet |
+| Relayer | <https://relayer.shaderprotocol.xyz> (Cloudflare named tunnel); Neon Postgres job log and note index; accepting 46630 and 99801 |
+| Note format v3 | Hybrid X-Wing (ML-KEM-768 + X25519) note delivery; default on testnet for recipients with a v2 address |
+| ShaderPQGuard | `0x592a2a2f2C868eccf7A3641E30A018Ee3e130348` on 46630; timelock hand-off queued, executable from 29 Dec 2026 |
+| Pool v2 | ShadePoolV2 `0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8` on 46630; 32-item batches at about 491k gas per withdrawal |
+| $SHADR testnet contracts | Deployed on 46630 (see table below). No token offered, no sale |
+
+The post-quantum contracts, circuits and docs live on the development branch
+`pq/s5-pool-v2` and the branches stacked under it, not yet on `main`.
 
 ## Layout
 
@@ -70,9 +93,21 @@ only sells, price ranges must overlap, and each order is used once.
 Nullifiers are marked spent only after both proofs verify. Settlement
 inserts the output notes.
 
-The operator learns escrow spending keys. Do not use this class as custody
-for anyone else's funds. A production pool would have users build the proofs
-locally.
+Since the custody fix (December 2026), orders never carry the trader's
+spending key. Each trader checks and proves their own settlement leg, and the
+operator checks both legs' proofs and output openings and applies both legs
+together. A match whose other side never answers can be cancelled.
+
+Remaining limits: the operator still sees order details (price, size,
+counterparties); settlement is not atomic on a real chain, because both legs
+need one pair-settlement verifier call that is not built; and anyone who
+learns an escrow opening can reserve the order until the match is cancelled,
+but cannot spend it. Do not use this class as custody for anyone else's
+funds. See `docs/pq-ws4-ws5.md` on the development branch.
+
+Agent allowance v2 binds each spend to a payee and resource (`payeeHash`) and
+keeps the remainder as a change note. No on-chain allowance verifier exists
+yet. Agentic DeFi is a design only.
 
 Execution price is the low end of the overlapping range. A sell escrows its
 base amount. A buy escrows `amount * maxPrice` of the quote asset.
@@ -91,24 +126,47 @@ Groth16 KYC proof.
 
 ## Chains
 
-Every adapter defaults to a devnet or testnet. Mainnet is refused by chain id or genesis hash, not by the URL string. Nothing
-here has been broadcast to a live network: this environment has no funded
-deploy key. The deploy scripts refuse mainnet, read keys from the
+Every adapter defaults to a devnet or testnet. Mainnet is refused by chain id or genesis hash, not by the URL string. The deploy scripts refuse mainnet, read keys from the
 environment, and do not broadcast unless `SHADE_BROADCAST=1`.
 
 | Chain | What is implemented | How it was tested | Live deploy |
 | --- | --- | --- | --- |
-| Robinhood Chain testnet (chain id 46630, Arbitrum Orbit) | `contracts/evm` ShadePool: depth-20 Poseidon frontier, nullifier map, Groth16, and an `extDataHash` that binds recipient, relayer, withdraw amount, relayer fee, pool address, and `block.chainid`. TS adapter in `src/core/chain/robinhood.ts`. | `forge test` deposits, pays the recipient and relayer separately, rejects a second spend, rejects the same proof on another pool, and rejects the same proof paid to a different recipient. | Not deployed. `node scripts/deploy-robinhood.mjs` reads `ROBINHOOD_PRIVATE_KEY` from the environment and refuses any chain id other than 46630 or anvil. |
-| Kinetiq Elysium testnet (chain id 99801, Arbitrum Orbit settling to HyperEVM testnet) | The same ShadePool bytecode. Gas token is HYPE (18 decimals). The viem chain is `defineChain` in `src/core/chain/elysium.ts`. viem's `elysiumTestnet` export is chain id 1338 and is not used. | The EVM pool tests cover the bytecode. The adapter test checks chain id 99801. | Not deployed. `node scripts/deploy-elysium.mjs` accepts only chain id 99801 and reads `ELYSIUM_PRIVATE_KEY` from the environment. Mainnet is pre-launch and is not configured. RPC `https://testnet-rpc.elysium.kinetiq.xyz`, explorer `https://elysium.kinetiq.xyz/testnet-explorer`, faucet `https://elysium.kinetiq.xyz/testnet-faucet`, Blockscout verify API `https://elysium.kinetiq.xyz/api`. |
+| Robinhood Chain testnet (chain id 46630, Arbitrum Orbit) | `contracts/evm` ShadePool: depth-20 Poseidon frontier, nullifier map, Groth16, and an `extDataHash` that binds recipient, relayer, withdraw amount, relayer fee, pool address, and `block.chainid`. TS adapter in `src/core/chain/robinhood.ts`. | `forge test` deposits, pays the recipient and relayer separately, rejects a second spend, rejects the same proof on another pool, and rejects the same proof paid to a different recipient. | Groth16 pool deployed at `0xd752b0950DD4ad662CFb451Dea2d07b53B047559`, plus pool v2, the PQ guard and the $SHADR contracts. `node scripts/deploy-robinhood.mjs` reads `ROBINHOOD_PRIVATE_KEY` from the environment and refuses any chain id other than 46630 or anvil. |
+| Kinetiq Elysium testnet (chain id 99801, Arbitrum Orbit settling to HyperEVM testnet) | The same ShadePool bytecode. Gas token is HYPE (18 decimals). The viem chain is `defineChain` in `src/core/chain/elysium.ts`. viem's `elysiumTestnet` export is chain id 1338 and is not used. | The EVM pool tests cover the bytecode. The adapter test checks chain id 99801. | Groth16 pool deployed at `0xd752b0950DD4ad662CFb451Dea2d07b53B047559`. `node scripts/deploy-elysium.mjs` accepts only chain id 99801 and reads `ELYSIUM_PRIVATE_KEY` from the environment. Mainnet is pre-launch and is not configured. RPC `https://testnet-rpc.elysium.kinetiq.xyz`, explorer `https://elysium.kinetiq.xyz/testnet-explorer`, faucet `https://elysium.kinetiq.xyz/testnet-faucet`, Blockscout verify API `https://elysium.kinetiq.xyz/api`. |
 | HyperEVM testnet (chain id 998) | The same ShadePool bytecode. | The EVM pool tests cover the bytecode. The deploy script accepts only chain id 998. | Not deployed. `node scripts/deploy-hyperevm.mjs` reads `HYPEREVM_PRIVATE_KEY`. RPC `https://rpc.hyperliquid-testnet.xyz/evm`. |
 | Base Sepolia (chain id 84532) | The same ShadePool bytecode. | The EVM pool tests cover the bytecode. The deploy script accepts only chain id 84532. | Not deployed. `node scripts/deploy-base.mjs` reads `BASE_PRIVATE_KEY`. RPC `https://sepolia.base.org`. |
-| NEAR testnet | `contracts/near` (near-sdk 5.11): depth-20 frontier, canonical nullifier and root keys, Groth16, the same `extDataHash`, and a payout callback. A failed transfer records a refundable claim and leaves the nullifier spent. The verification key is set in `#[init]` and a later set fails. Minimum deposit is set at init. | `cargo test` rejects `n+r`, `+n`, and `-(r-n)` for nullifiers and roots, rejects a second key write and a non-owner write, rejects a real proof paid to a different account, and records a claim when the payout promise fails. | Not deployed. There is no funded testnet account in this environment. `scripts/deploy-near.sh` reads the RPC `status.chain_id` and refuses `mainnet`. |
-| Solana devnet | `programs/shade-solana` is a pool: depth-20 Poseidon frontier and root history, nullifier PDAs created with allocate, assign, and transfer, a SOL vault, and an `extDataHash` check over the recipient, fee payer, and pool. | LiteSVM: deposit, real proof, withdraw that pays the recipient and the relayer separately, prefunded nullifier PDA, reused nullifier, unknown root, minimum deposit, and the same proof with a different recipient. | Not deployed. `scripts/deploy-solana.sh` needs `SOLANA_KEYPAIR` with devnet SOL and refuses the mainnet genesis hash. |
+| NEAR testnet | `contracts/near` (near-sdk 5.11): depth-20 frontier, canonical nullifier and root keys, Groth16, the same `extDataHash`, and a payout callback. A failed transfer records a refundable claim and leaves the nullifier spent. The verification key is set in `#[init]` and a later set fails. Minimum deposit is set at init. | `cargo test` rejects `n+r`, `+n`, and `-(r-n)` for nullifiers and roots, rejects a second key write and a non-owner write, rejects a real proof paid to a different account, and records a claim when the payout promise fails. | Pool deployed at `shader-deployer-blie3d.testnet` (Groth16, not post-quantum). `scripts/deploy-near.sh` reads the RPC `status.chain_id` and refuses `mainnet`. |
+| Solana devnet | `programs/shade-solana` is a pool: depth-20 Poseidon frontier and root history, nullifier PDAs created with allocate, assign, and transfer, a SOL vault, and an `extDataHash` check over the recipient, fee payer, and pool. | LiteSVM: deposit, real proof, withdraw that pays the recipient and the relayer separately, prefunded nullifier PDA, reused nullifier, unknown root, minimum deposit, and the same proof with a different recipient. | Groth16 pool deployed (program `4VnXvKR2pwUio27hG8Q2VHxFj6gFENG6qa4AdqtvobSj`). `scripts/deploy-solana.sh` needs `SOLANA_KEYPAIR` with devnet SOL and refuses the mainnet genesis hash. |
 | Canton | Not a verifier. `contracts/canton` records a result only when two named attestors authorize it, with a contract key on `(sourceChain, nullifier)`. There is no proof field. The trust assumption is the attestors, who are expected to report a Groth16 result already accepted by the Robinhood pool. The TS adapter still throws. | `dpm test` in `contracts/canton` (Daml SDK 3.6.4). See `docs/canton-attestation.md`. | No. DevNet needs a Super Validator sponsor and an IP allowlist. This environment has no participant. |
 
 `ROBINHOOD_API_KEY` is gone. Robinhood configuration is `ROBINHOOD_RPC_URL` (default `https://rpc.testnet.chain.robinhood.com`) and `ROBINHOOD_CHAIN_ID` (default `46630`). Chain id `4663` is mainnet and is rejected.
 
 Base Sepolia, HyperEVM testnet, and Elysium testnet reject runtime bytecode of 24576 bytes or more (EIP-170) and initcode of 49152 bytes or more (EIP-3860). Robinhood Chain testnet's own cap is 98304 bytes, so the EIP-170 cap is the one that binds. `PoseidonT3` and `PoseidonT7` store the circomlib matrix and round constants once and hash in a loop. The hash is still circomlib Poseidon. NEAR testnet rejects a transaction of about 1.5 MiB. The NEAR wasm ships Poseidon parameters only for 2, 3, 4, and 6 inputs (Merkle nodes, output rhos, nullifiers, and commitments / `extDataHash`).
+
+## Post-quantum work (development branches)
+
+The plan: hash-only commitments, hybrid ML-KEM note encryption, and a verifier
+that can be swapped through the timelock, moving to STARKs.
+
+- **Note format v3.** X-Wing (ML-KEM-768 + X25519), HKDF-SHA-256, AES-256-GCM, with a detection tag instead of a curve stealth point. Older v1 addresses still get format 1.
+- **ShaderPQGuard.** Requires an ECDSA and an SLH-DSA-SHA2-128s signature over one EIP-712 digest. The SLH-DSA verifier is adapted from Mortise (MIT), with attribution kept. Status view: `0xb1521c3729626015FeCCEd11bf437a0BBcAA665f`.
+- **Pool v2.** Hash-only Poseidon2 commitments over KoalaBear, batched Plonky3 STARK (blowup 128, 22 queries, 28-bit grinding, about 105 bits estimated security), batch cap 32, per-pool caps, timelock-only verifier slot, solo-batch escape hatch. 248-bit Lamport one-time signatures (about 124-bit post-quantum).
+- **Stylus verifier (planned).** About 202k gas per withdrawal at 32 items on a local Nitro node, against about 492k for Solidity. To be swapped in through the timelock once Stylus activations reopen.
+- **Ceremony.** A multi-party trusted-setup ceremony applies only to the Groth16 pools on Solana/NEAR. EVM pool v2 is a hash-only STARK and needs no trusted setup.
+- Solana and NEAR stay on Groth16 for now, labelled as not post-quantum.
+
+## $SHADR testnet contracts (Robinhood Chain testnet, 46630)
+
+| Contract | Address |
+| --- | --- |
+| ShadrToken | `0xd84eEE652dEE82e9BCE19bBAA18BAE5DA3C0fa9E` |
+| ShadrTimelock | `0x66b1B1A92b474AA5c02cea4728ADD1675c439a01` |
+| CoverLedger | `0x07B9a8db6f8cD9EE97b27d33F3Cf648f722F8674` |
+| FeeRouter | `0x5262A9E096F206928ffd06BA988096b847b9A9Ca` |
+| WorkBond | `0x622CB1860d8e9D1E7F90D5Bc550e5BC2cca9b133` |
+| CoverNoteMinter | `0xef25fC3bfFb73a3f4BaC0a4e41321a06F26a4AE9` |
+
+Testnet only. No token is offered and there is no token sale.
 
 ## Develop
 
@@ -152,7 +210,8 @@ and does not print raw key bytes. Do not put secrets in the log message string.
   the deploy script refuses mainnet.
 - Canton records attestor signatures, not proofs. Two colluding attestors can
   insert a spend the EVM pool never accepted.
-- The dark pool is operator-visible.
+- The dark pool is operator-visible: the operator sees order details. Since the custody fix it does not receive spending keys, but on-chain settlement is not atomic yet.
+- The current Groth16 pools are not post-quantum.
 - Sanctions screening and Groth16 KYC proofs are not implemented.
 - `circomlib` and `snarkjs` are GPL-3.0. `LICENSE` is MIT for this
   repository's original code; confirm that combination before you distribute

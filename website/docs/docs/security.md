@@ -1,5 +1,7 @@
 # Security
 
+
+> **Update, 15 Dec 2026:** see [security.html](security.html) for current testnet status, including post-quantum work and the dark-pool custody fix.
 > **Status: experimental, unaudited, devnet/testnet only.** Do not use Shader Protocol with real funds. The Groth16 proving keys come from a **development trusted setup** and must be treated as compromised.
 
 ## 1. Security goals

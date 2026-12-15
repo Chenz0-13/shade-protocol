@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#07080a">
 <title>Dark pool · Shader Protocol</title>
-<meta name="description" content="The Shader Protocol dark pool is an operator matcher for devnet. It can read the orders it opens.">
+<meta name="description" content="The Shader Protocol dark pool is an operator matcher. It can read the orders it opens, but since the custody fix it does not receive spending keys.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cpath d='M20 1 L39 35 H1 Z' fill='%23C6F432'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="../doc.css">
 </head>
@@ -19,6 +19,7 @@
   <nav>
     <a href="../../index.html">Home</a>
     <a href="../litepaper.html">Litepaper</a>
+    <a href="../whitepaper.html">Whitepaper</a>
     <a href="../index.html">Docs</a>
     <a href="https://github.com/Chenz0-13/shade-protocol">GitHub</a>
   </nav>
@@ -28,7 +29,21 @@
   <h1>Dark pool</h1>
   <p>The dark pool in this repository is an operator matcher for devnet tests. It is not a public order book, and it is not a promise about front-running on a public mempool.</p>
   <h2>What the operator sees</h2>
-  <p>Orders are sealed to the operator view key. The operator opens them, checks the escrow note, and builds two shielded-transfer proofs for each side: a payment and change. The operator learns the openings it needs for that work. Do not treat this class as custody for anyone else's funds.</p>
+  <p>Orders are sealed to the operator view key. The operator opens them to match them, so it sees order details such as price, size and counterparties.</p>
+  <h2>Custody fix (Dec 2026)</h2>
+  <p>Before, orders sealed to the operator carried the trader's spending key, and the operator proved both settlement spends, so it could spend any escrow. Now:</p>
+  <ul>
+    <li>Orders never carry the spending key. Sealing or opening an order that contains one is refused.</li>
+    <li>Each trader proves their own settlement leg and checks it against their own order first (fill within size, price within range, correct payment and change).</li>
+    <li>The operator checks both legs' proofs and output openings, and applies both legs together. A match whose other side never answers can be cancelled.</li>
+  </ul>
+  <h2>Remaining limits</h2>
+  <ul>
+    <li>The operator still sees order details.</li>
+    <li>Settlement is not atomic on a real chain yet. Both legs need one pair-settlement verifier call (or an escrow that releases only on both). That is not built.</li>
+    <li>Anyone who learns an escrow opening can reserve the order until the match is cancelled, but cannot spend it.</li>
+  </ul>
+  <p>This is testnet code. It is still not a custody design for anyone else's funds.</p>
   <h2>Matching rules in this build</h2>
   <ul>
     <li>Buys match only sells.</li>
@@ -38,7 +53,7 @@
     <li>The execution price is the low end of the overlapping range.</li>
   </ul>
   <p>A sell escrows its base amount. A buy escrows <code>amount * maxPrice</code> of the quote asset.</p>
-  <p>This page does not claim that on-chain checks replace the operator, and it does not claim the matcher is trusted only for privacy. The operator can read the orders. Settlement still uses the shielded-transfer circuit described in <a href="circuits.html">circuits</a>.</p>
+  <p>This page does not claim that on-chain checks replace the operator, and it does not claim the matcher is trusted only for privacy. The operator can read the orders, but no longer receives spending keys. Settlement still uses the shielded-transfer circuit described in <a href="circuits.html">circuits</a>.</p>
 
 </main>
 <footer>

@@ -19,6 +19,7 @@
   <nav>
     <a href="../../index.html">Home</a>
     <a href="../litepaper.html">Litepaper</a>
+    <a href="../whitepaper.html">Whitepaper</a>
     <a href="../index.html">Docs</a>
     <a href="https://github.com/Chenz0-13/shade-protocol">GitHub</a>
   </nav>
@@ -36,7 +37,7 @@
     <li><code>extDataHash</code> over the recipient, relayer, fee, chain, and pool.</li>
   </ul>
   <p>Public inputs are the canonical field elements: root, nullifier, two output commitments, fee, and <code>extDataHash</code>.</p>
-  <p>The circuit setup command compiles this circuit and runs a single-party Groth16 setup. Those keys are for tests and devnet experiments only. There is no multi-party ceremony yet.</p>
+  <p>The circuit setup command compiles this circuit and runs a single-party Groth16 setup. Those keys are for tests and devnet experiments only. There is no multi-party ceremony yet. A ceremony applies only to the Groth16 pools on Solana/NEAR; pool v2 STARKs need no trusted setup.</p>
   <h2>What is not in the circuit</h2>
   <p>There is no KYC circuit. <code>generateGroth16KycProof</code> throws. Zero-knowledge KYC proofs are planned at most. Disclosure receipts are in development and are not enforced by this circuit.</p>
   <p>Do not treat a missing measurement as a benchmark. This page does not publish constraint counts or proving times.</p>

@@ -19,6 +19,7 @@
   <nav>
     <a href="../../index.html">Home</a>
     <a href="../litepaper.html">Litepaper</a>
+    <a href="../whitepaper.html">Whitepaper</a>
     <a href="../index.html">Docs</a>
     <a href="https://github.com/Chenz0-13/shade-protocol">GitHub</a>
   </nav>
@@ -34,11 +35,16 @@
   <p><strong>Stealth address.</strong> A one-time secp256k1 address. The view key recognizes it. The view key does not spend.</p>
   <p><strong>Regulator key.</strong> An issuer-signed secp256k1 encryption key with a scope.</p>
   <p><strong>ShadeClient.</strong> The current class name of the TypeScript client. The product name is Shader Protocol. The class name has not changed.</p>
-  <p><strong>Dark pool.</strong> The operator matcher in this repository. The operator can read sealed orders. It is a devnet tool.</p>
+  <p><strong>Dark pool.</strong> The operator matcher in this repository. The operator can read sealed orders. Since the custody fix, orders carry no spending key.</p>
   <p><strong>Canton attestation.</strong> A 2-of-N record by named attestors. Not a Groth16 verifier.</p>
   <p><strong>KYC proof.</strong> Not implemented. Planned at most.</p>
   <p><strong>Devnet / testnet.</strong> Networks with valueless test assets. This software targets those only.</p>
-  <p><strong>Guarded beta.</strong> A possible later step with caps, after a ceremony and an independent audit. Not available now. Not a mainnet.</p>
+  <p><strong>Note format v3.</strong> Delivery envelope for notes using hybrid post-quantum encryption (X-Wing: ML-KEM-768 + X25519). Default on testnet for v2 addresses.</p>
+  <p><strong>ShaderPQGuard.</strong> Governance guard that needs an ECDSA and an SLH-DSA signature over one EIP-712 message. Deployed on Robinhood testnet.</p>
+  <p><strong>Pool v2.</strong> Shielded pool with hash-only commitments and batched STARK proofs (Plonky3), live on Robinhood testnet.</p>
+  <p><strong>STARK.</strong> A hash-based proof system. Unlike Groth16 it needs no trusted setup and is not broken by known quantum algorithms.</p>
+  <p><strong>SLH-DSA.</strong> A stateless hash-based signature standard (FIPS 205), used for post-quantum governance signatures.</p>
+  <p><strong>Guarded beta.</strong> A possible later step with caps, after an independent audit (and, for the Groth16 pools on Solana/NEAR, a ceremony). Not available now. Not a mainnet.</p>
 
 </main>
 <footer>

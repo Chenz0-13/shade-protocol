@@ -1,5 +1,7 @@
 # Architecture
 
+
+> **Update, 15 Dec 2026:** see [architecture.html](architecture.html) for current testnet status, including post-quantum work and the dark-pool custody fix.
 > **Status:** devnet/testnet only · unaudited · development trusted setup · API and parameters subject to change. This page describes the **target architecture** that the codebase is being rewritten towards. Where this page and the code disagree, the code in [the repository](https://github.com/Chenz0-13/shade-protocol) is authoritative ,  please open an issue.
 
 ## 1. Design goals

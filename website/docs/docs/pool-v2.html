@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07080a">
+<title>Pool v2 · Shader Protocol</title>
+<meta name="description" content="Shader Protocol pool v2: hash-only commitments and batched STARK proofs on testnet. Unaudited.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cpath d='M20 1 L39 35 H1 Z' fill='%23C6F432'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../doc.css">
+<style>
+.wrap{overflow-wrap:anywhere}
+.tw{overflow-x:auto}
+td code{white-space:nowrap}
+.tag{display:inline-block;font:500 11px/1 "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;border:1px solid #3a3f46;padding:4px 7px;color:#C6F432}
+</style>
+</head>
+<body>
+<p class="testnet-banner">Testnet only, unaudited</p>
+<header class="top">
+  <a class="brand" href="../../index.html">
+    <svg width="28" height="25" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 1 L39 35 H1 Z" fill="#C6F432"/></svg>
+    <span>Shader Protocol</span>
+  </a>
+  <nav>
+    <a href="../../index.html">Home</a>
+    <a href="../litepaper.html">Litepaper</a>
+    <a href="../whitepaper.html">Whitepaper</a>
+    <a href="../index.html">Docs</a>
+    <a href="https://github.com/Chenz0-13/shade-protocol">GitHub</a>
+  </nav>
+</header>
+<main class="wrap">
+  <p class="labels">Not audited · Devnet/testnet only · No token offered · No mainnet</p>
+  <h1>Pool v2</h1>
+  <p>Updated 15 Dec 2026. Testnet only, unaudited.</p>
+  <p>Pool v2 is a shielded ETH pool whose withdrawals are proven with a batched, hash-based STARK instead of Groth16. It is live on Robinhood Chain testnet (46630).</p>
+  <ul>
+    <li>ShadePoolV2: <a href="https://explorer.testnet.chain.robinhood.com/address/0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8" target="_blank" rel="noopener noreferrer"><code>0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8</code></a></li>
+    <li>PoolStarkVerifier (Solidity): <a href="https://explorer.testnet.chain.robinhood.com/address/0x4d460aFf9fFA66604eDdC47E6D037160fEc12dc9" target="_blank" rel="noopener noreferrer"><code>0x4d460aFf9fFA66604eDdC47E6D037160fEc12dc9</code></a></li>
+  </ul>
+
+  <h2>How it works</h2>
+  <ul>
+    <li><strong>Hash-only commitments.</strong> Notes and the depth-20 Merkle tree use Poseidon2 over the small field KoalaBear.</li>
+    <li><strong>Batched proofs.</strong> One proof covers a batch of deposits and withdrawals. The item count is a power of two, up to 32. Anyone can submit a batch.</li>
+    <li><strong>Plonky3 STARK.</strong> The Solidity verifier re-runs the Keccak transcript, checks 502 AIR constraints and runs FRI. Proof settings: blowup 128, 22 queries, 28-bit query grinding, about 105 bits of estimated (proven-style) security.</li>
+    <li><strong>Owner authorisation.</strong> Each withdrawal carries a 248-bit Lamport one-time signature over the payout details, so a batch submitter cannot redirect the payout, change the fee or steal the change note.</li>
+    <li><strong>Binding.</strong> The recipient, relayer, fee, chain id and pool are bound into each withdrawal, recomputed on-chain.</li>
+    <li><strong>Caps.</strong> The timelock sets the maximum batch size, a per-epoch (daily) withdrawal cap, a TVL cap and an exit bond. Testnet caps are tiny.</li>
+    <li><strong>Verifier slot.</strong> The verifier can only be replaced by the timelock, after its 14-day delay.</li>
+  </ul>
+
+  <h2>Measured gas (32-item batch)</h2>
+  <div class="tw"><table>
+  <thead><tr><th>Run</th><th>Per withdrawal</th></tr></thead>
+  <tbody>
+  <tr><td>First testnet run (2-item batch, 21.09M gas)</td><td>about 10.5M</td></tr>
+  <tr><td>Optimised testnet run, Solidity verifier (32-withdrawal batch, 15,720,951 gas)</td><td>about 491k</td></tr>
+  <tr><td>Local Nitro dev node, Solidity verifier</td><td>about 492k</td></tr>
+  <tr><td>Local Nitro dev node, Rust/Stylus verifier</td><td>about 202k</td></tr>
+  </tbody></table></div>
+  <p>The testnet sequencer silently drops transactions over about 95 KB. Proofs were made smaller so a full 32-item batch (about 90 KB) fits.</p>
+
+  <h2>Privacy tradeoff</h2>
+  <p>Without recursion, whoever builds a batch proof sees the spend witnesses in that batch. The batch builder learns which note is spent and its value, so privacy holds against the chain but not against the builder. The solo escape hatch avoids this: a user can submit a batch of one with their own proof. A bonded exit request gives that solo batch priority for a limited window. A recursive aggregator is a later upgrade.</p>
+
+  <h2>Stylus path <span class="tag">planned</span></h2>
+  <p>Stylus activations are paused chain-wide by the Arbitrum Security Council, and activation still reverts on Robinhood testnet. The plan: deploy and activate the Rust/Stylus verifier when activations reopen, test it against the same fixtures and proofs, then queue the verifier swap on the timelock and wait 14 days. The pool itself does not change. With Stylus, calldata and the record chain become the main gas costs.</p>
+
+  <h2>Other chains</h2>
+  <p>Pool v2 is an EVM contract. It is planned for HyperEVM and Base testnets. Solana and NEAR stay on Groth16 for now, labelled as not post-quantum.</p>
+  <p>Source docs in the repository (branch <code>pq/s5-pool-v2</code>): <code>docs/pq-pool-v2-contracts.md</code>, <code>docs/pq-pool-v2-circuit.md</code>.</p>
+
+</main>
+<footer>
+  <div>Shader Protocol. Not audited. Devnet/testnet only. No token offered. No mainnet.</div>
+  <nav>
+    <a href="../../index.html">Home</a>
+    <a href="../../terms.html">Terms</a>
+    <a href="../../privacy.html">Privacy</a>
+    <a href="../../index.html#about">About</a>
+    <code>docs/Report a vulnerability</code>
+  </nav>
+</footer>
+</body>
+</html>

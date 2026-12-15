@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07080a">
+<title>Contracts and relayer · Shader Protocol</title>
+<meta name="description" content="Shader Protocol testnet contract addresses and relayer. Testnet only, unaudited.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cpath d='M20 1 L39 35 H1 Z' fill='%23C6F432'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../doc.css">
+<style>
+.wrap{overflow-wrap:anywhere}
+.tw{overflow-x:auto}
+td code{white-space:nowrap}
+.tag{display:inline-block;font:500 11px/1 "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;border:1px solid #3a3f46;padding:4px 7px;color:#C6F432}
+</style>
+</head>
+<body>
+<p class="testnet-banner">Testnet only, unaudited</p>
+<header class="top">
+  <a class="brand" href="../../index.html">
+    <svg width="28" height="25" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 1 L39 35 H1 Z" fill="#C6F432"/></svg>
+    <span>Shader Protocol</span>
+  </a>
+  <nav>
+    <a href="../../index.html">Home</a>
+    <a href="../litepaper.html">Litepaper</a>
+    <a href="../whitepaper.html">Whitepaper</a>
+    <a href="../index.html">Docs</a>
+    <a href="https://github.com/Chenz0-13/shade-protocol">GitHub</a>
+  </nav>
+</header>
+<main class="wrap">
+  <p class="labels">Not audited · Devnet/testnet only · No token offered · No mainnet</p>
+  <h1>Contracts and relayer</h1>
+  <p>Updated 15 Dec 2026. Testnet only, unaudited. Addresses link to the Robinhood testnet explorer.</p>
+
+  <h2>Relayer</h2>
+  <ul>
+    <li>Permanent address: <a href="https://relayer.shaderprotocol.xyz/v1/info" target="_blank" rel="noopener noreferrer">https://relayer.shaderprotocol.xyz</a>, served through a Cloudflare named tunnel.</li>
+    <li>Keeps its job log and note index in Neon Postgres. Logging fails open, so a database problem does not stop relays.</li>
+    <li>Accepting on Robinhood Chain testnet (46630) and Elysium testnet (99801). HyperEVM testnet and Base Sepolia are not enabled.</li>
+    <li>The relayer submits a withdrawal or private send and takes its fee from the shielded amount, so the payout is not tied to the user's wallet.</li>
+  </ul>
+
+  <h2>Pool v2 and post-quantum (Robinhood testnet, 46630)</h2>
+  <div class="tw"><table>
+  <thead><tr><th>Contract</th><th>Address</th></tr></thead>
+  <tbody>
+  <tr><td>ShadePoolV2</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8" target="_blank" rel="noopener noreferrer"><code>0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8</code></a></td></tr>
+  <tr><td>PoolStarkVerifier</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x4d460aFf9fFA66604eDdC47E6D037160fEc12dc9" target="_blank" rel="noopener noreferrer"><code>0x4d460aFf9fFA66604eDdC47E6D037160fEc12dc9</code></a></td></tr>
+  <tr><td>ShaderPQGuard (EIP-712)</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x592a2a2f2C868eccf7A3641E30A018Ee3e130348" target="_blank" rel="noopener noreferrer"><code>0x592a2a2f2C868eccf7A3641E30A018Ee3e130348</code></a></td></tr>
+  <tr><td>ShaderPQStatus</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0xb1521c3729626015FeCCEd11bf437a0BBcAA665f" target="_blank" rel="noopener noreferrer"><code>0xb1521c3729626015FeCCEd11bf437a0BBcAA665f</code></a></td></tr>
+  </tbody></table></div>
+
+  <h2>$SHADR testnet contracts (Robinhood testnet, 46630)</h2>
+  <p>Proof of Cover design, deployed on testnet. Cover verifiers reject everything until the cover circuits exist, so nothing can be minted from the cover rails yet. Init is not locked on testnet.</p>
+  <div class="tw"><table>
+  <thead><tr><th>Contract</th><th>Address</th></tr></thead>
+  <tbody>
+  <tr><td>ShadrToken</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0xd84eEE652dEE82e9BCE19bBAA18BAE5DA3C0fa9E" target="_blank" rel="noopener noreferrer"><code>0xd84eEE652dEE82e9BCE19bBAA18BAE5DA3C0fa9E</code></a></td></tr>
+  <tr><td>ShadrTimelock</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x66b1B1A92b474AA5c02cea4728ADD1675c439a01" target="_blank" rel="noopener noreferrer"><code>0x66b1B1A92b474AA5c02cea4728ADD1675c439a01</code></a></td></tr>
+  <tr><td>CoverLedger</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x07B9a8db6f8cD9EE97b27d33F3Cf648f722F8674" target="_blank" rel="noopener noreferrer"><code>0x07B9a8db6f8cD9EE97b27d33F3Cf648f722F8674</code></a></td></tr>
+  <tr><td>FeeRouter</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x5262A9E096F206928ffd06BA988096b847b9A9Ca" target="_blank" rel="noopener noreferrer"><code>0x5262A9E096F206928ffd06BA988096b847b9A9Ca</code></a></td></tr>
+  <tr><td>WorkBond</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x622CB1860d8e9D1E7F90D5Bc550e5BC2cca9b133" target="_blank" rel="noopener noreferrer"><code>0x622CB1860d8e9D1E7F90D5Bc550e5BC2cca9b133</code></a></td></tr>
+  <tr><td>CoverNoteMinter</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0xef25fC3bfFb73a3f4BaC0a4e41321a06F26a4AE9" target="_blank" rel="noopener noreferrer"><code>0xef25fC3bfFb73a3f4BaC0a4e41321a06F26a4AE9</code></a></td></tr>
+  </tbody></table></div>
+  <p>No token is offered and there is no token sale.</p>
+
+  <h2>Groth16 testnet pools (current app)</h2>
+  <div class="tw"><table>
+  <thead><tr><th>Chain</th><th>Pool</th></tr></thead>
+  <tbody>
+  <tr><td>Robinhood Chain testnet (46630)</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0xd752b0950DD4ad662CFb451Dea2d07b53B047559" target="_blank" rel="noopener noreferrer"><code>0xd752b0950DD4ad662CFb451Dea2d07b53B047559</code></a></td></tr>
+  <tr><td>Elysium testnet (99801)</td><td><code>0xd752b0950DD4ad662CFb451Dea2d07b53B047559</code></td></tr>
+  <tr><td>Solana devnet</td><td><a href="https://explorer.solana.com/address/DA56DQtdwGzbSQyy7jLAt76cqnVpW5E6JHg3N7V6DyZF?cluster=devnet" target="_blank" rel="noopener noreferrer"><code>DA56DQtdwGzbSQyy7jLAt76cqnVpW5E6JHg3N7V6DyZF</code></a></td></tr>
+  <tr><td>NEAR testnet</td><td><code>shader-deployer-blie3d.testnet</code></td></tr>
+  </tbody></table></div>
+  <p>Source doc in the repository (branch <code>pq/s5-pool-v2</code>): <code>docs/shadr-contracts.md</code>.</p>
+
+</main>
+<footer>
+  <div>Shader Protocol. Not audited. Devnet/testnet only. No token offered. No mainnet.</div>
+  <nav>
+    <a href="../../index.html">Home</a>
+    <a href="../../terms.html">Terms</a>
+    <a href="../../privacy.html">Privacy</a>
+    <a href="../../index.html#about">About</a>
+    <code>docs/Report a vulnerability</code>
+  </nav>
+</footer>
+</body>
+</html>
