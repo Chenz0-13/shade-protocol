@@ -4,15 +4,15 @@ import { noteAad } from "../src/core/crypto/encryption.js";
 import {
   PQ_KEM_CIPHERTEXT_BYTES,
   PQ_KEM_PUBLIC_KEY_BYTES,
-  derivePqViewingKey,
   openPq,
+  pqViewingKeyFromSeed,
   sealPq,
 } from "../src/core/crypto/pqEncryption.js";
 import { DecryptionError } from "../src/core/errors.js";
 
 describe("post-quantum hybrid note encryption (X-Wing: ML-KEM-768 + X25519)", () => {
-  const alice = derivePqViewingKey(new Uint8Array(32).fill(7));
-  const bob = derivePqViewingKey(new Uint8Array(32).fill(9));
+  const alice = pqViewingKeyFromSeed(new Uint8Array(32).fill(7));
+  const bob = pqViewingKeyFromSeed(new Uint8Array(32).fill(9));
   const aad = noteAad(123456789n);
   const note = new TextEncoder().encode("asset=1|value=1000|r=42|memo=hello");
 
@@ -23,8 +23,8 @@ describe("post-quantum hybrid note encryption (X-Wing: ML-KEM-768 + X25519)", ()
     expect(Buffer.from(openPq(alice.secretKey, sealed, aad))).toEqual(Buffer.from(note));
   });
 
-  it("derives the same key from the same viewing secret, a different one otherwise", () => {
-    expect(Buffer.from(derivePqViewingKey(new Uint8Array(32).fill(7)).publicKey)).toEqual(Buffer.from(alice.publicKey));
+  it("derives the same key from the same seed, a different one otherwise", () => {
+    expect(Buffer.from(pqViewingKeyFromSeed(new Uint8Array(32).fill(7)).publicKey)).toEqual(Buffer.from(alice.publicKey));
     expect(Buffer.from(bob.publicKey)).not.toEqual(Buffer.from(alice.publicKey));
   });
 
