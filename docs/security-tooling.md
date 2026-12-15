@@ -109,9 +109,10 @@ Rust 1.99.1 via `dtolnay/rust-toolchain` commit `683b588c487a69d01f6c6ddf40f036f
 
 cargo-audit 0.22.2 and cargo-deny 0.20.2 read the three `Cargo.lock` files. `deny.toml` allows MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, Unicode-3.0, Zlib, CC0-1.0, Unlicense, and NCSA. NCSA is there because `libfuzzer-sys` is `(MIT OR Apache-2.0) AND NCSA`. The fuzz package is MIT and is its own workspace, so `cargo deny` is also run on `contracts/shade-crypto/fuzz/Cargo.toml`. Licenses, bans, and sources passed. cargo-deny 0.20 has no warn level for unmaintained or unsound crates, so those two checks are `none` and the crates are listed here instead. A new vulnerability that is not ignored still fails.
 
-Ignored vulnerability:
+Ignored vulnerabilities:
 
 - `RUSTSEC-2025-0055` (`GHSA-xwfj-jgwm-7wp5`), low. `tracing-subscriber` 0.2.25 comes from ark-ff 0.5. The fixed line is 0.3.20, which arkworks 0.5 does not use. This repository does not log user input through that subscriber.
+- `RUSTSEC-2026-0620`, `curve25519-dalek` 4.1.3. The patched release is 5.1.0. `near-crypto` 0.29.2 (pulled by `near-sdk` 5.11) requires `^4.1.3`, and `ed25519-dalek` 2.2.0 (Solana) requires `^4`, so 5.1.0 does not resolve. The bug is in the AVX-512 backend, which 4.1.3 compiles only on nightly. CI uses stable Rust 1.99.1, and the NEAR contract target is `wasm32-unknown-unknown`, so that backend is not built.
 
 Unmaintained or unsound transitive crates, not fixed in this tree:
 
@@ -127,10 +128,11 @@ cargo-fuzz 0.13.2 uses nightly `nightly-2026-10-14`. The targets live in `contra
 
 ## JavaScript
 
-`npm audit --audit-level=high` passes. Fourteen moderate findings remain, all dev or client-transitive:
+`npm audit --audit-level=high` passes. Four moderate findings remain, all through `@solana/web3.js` 1.99:
 
-- `GHSA-g3hv-75wg-m249` minimatch, through eslint 10. The non-breaking fix does not clear it. Forcing the fix would downgrade eslint.
-- `GHSA-528h-pc64-c93x`, `GHSA-hqr4-qq8f-hg3x`, `GHSA-mjw6-4jj6-33hc` stream-json, and `GHSA-w5hq-g745-h8pq` uuid, through `@solana/web3.js` 1.99. Clearing them means moving to web3.js 3, which is a client migration, not a lockfile bump. The SDK does not call uuid v3, v5, or v6 with a caller-supplied buffer.
+- `GHSA-528h-pc64-c93x`, `GHSA-hqr4-qq8f-hg3x`, `GHSA-mjw6-4jj6-33hc` stream-json, and `GHSA-w5hq-g745-h8pq` uuid. Clearing them means moving to web3.js 3, which is a client migration, not a lockfile bump. The SDK does not call uuid v3, v5, or v6 with a caller-supplied buffer.
+
+`minimatch` 10.2.6 was overridden to 11.0.13. eslint 10 and typescript-eslint 8 still request `^10.2`, and 10.x has no release that fixes `GHSA-g3hv-75wg-m249` or `GHSA-c859-jr93-m5j4`. 11.0.10 also fixes `GHSA-3924-r96c-gp9w`, which 11.0.8 did not. The 11.0.13 build still exports `Minimatch`, which is what eslint calls.
 
 Semgrep 1.183.0 runs `.semgrep.yml`. The rules forbid `eval`, `new Function`, `tx.origin`, and `delegatecall`. The run on this tree reported no findings. The registry ruleset `p/javascript` is not the CI gate. It is large and the pinned local rules are the ones that match this repository.
 
