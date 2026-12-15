@@ -2,9 +2,13 @@ pragma circom 2.0.0;
 
 include "lib/common.circom";
 
-// Agent allowance spend. The note commitment binds a spend cap and an expiry.
+// Agent allowance spend (v2). The note commitment binds a spend cap and an expiry.
 // A payment is accepted only when amount <= cap, amount <= value, and now <= expiry.
-// Public inputs: merkleRoot, nullifierHash, amount, now, expiry.
+// v2 (plan WS4 #16): the proof binds the payee and resource (payeeHash, computed by the verifier from its own
+// address and the resource it charges for, see allowance.ts payeeHash), so an intercepted proof cannot be
+// redeemed by anyone else, and it creates a change note with the rest of the value and the rest of the cap
+// (same owner, asset, chain and expiry; rho derived from the nullifier), committed in changeCommitment.
+// Public inputs: merkleRoot, nullifierHash, amount, now, expiry, payeeHash, changeCommitment.
 // This circuit is not part of the default Groth16 setup. Tests check constraints
 // with the witness calculator.
 
@@ -14,6 +18,8 @@ template AllowanceSpend(depth, valueBits) {
     signal input amount;
     signal input now;
     signal input expiry;
+    signal input payeeHash;
+    signal input changeCommitment;
 
     signal input value;
     signal input cap;
@@ -22,6 +28,10 @@ template AllowanceSpend(depth, valueBits) {
     signal input assetId;
     signal input chainHome;
     signal input spendingKey;
+    signal input changeBlinding;
+    signal input payeeLo;
+    signal input payeeHi;
+    signal input resourceHash;
     signal input pathElements[depth];
     signal input pathIndices[depth];
 
@@ -85,6 +95,36 @@ template AllowanceSpend(depth, valueBits) {
     nullifier.inputs[2] <== commit.out;
     nullifier.inputs[3] <== index.out;
     nullifier.out === nullifierHash;
+
+    // Payee binder, same pattern as extDataHash in shielded_transfer: the verifier recomputes
+    // payeeHash = Poseidon(11, payeeLo, payeeHi, resourceHash) from its own address and resource.
+    component payeeBinder = Poseidon(4);
+    payeeBinder.inputs[0] <== 11;
+    payeeBinder.inputs[1] <== payeeLo;
+    payeeBinder.inputs[2] <== payeeHi;
+    payeeBinder.inputs[3] <== resourceHash;
+    payeeBinder.out === payeeHash;
+
+    // Change note: value - amount, cap - amount (both already range-checked above), same expiry and owner.
+    component changeRho = Poseidon(3);
+    changeRho.inputs[0] <== 6;
+    changeRho.inputs[1] <== nullifier.out;
+    changeRho.inputs[2] <== 1;
+    component changePolicy = Poseidon(3);
+    changePolicy.inputs[0] <== 10;
+    changePolicy.inputs[1] <== cap - amount;
+    changePolicy.inputs[2] <== expiry;
+    component changePacked = Poseidon(2);
+    changePacked.inputs[0] <== tag.out;
+    changePacked.inputs[1] <== changePolicy.out;
+    component change = Poseidon(6);
+    change.inputs[0] <== 1;
+    change.inputs[1] <== value - amount;
+    change.inputs[2] <== changeBlinding;
+    change.inputs[3] <== changeRho.out;
+    change.inputs[4] <== owner.out;
+    change.inputs[5] <== changePacked.out;
+    change.out === changeCommitment;
 }
 
-component main {public [merkleRoot, nullifierHash, amount, now, expiry]} = AllowanceSpend(20, 64);
+component main {public [merkleRoot, nullifierHash, amount, now, expiry, payeeHash, changeCommitment]} = AllowanceSpend(20, 64);
