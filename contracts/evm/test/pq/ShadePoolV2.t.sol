@@ -39,7 +39,8 @@ contract ShadePoolV2Test is Test {
         address prog = DataContract.deploy(hexFile(string.concat(FX, "program.hex")));
         address tab = DataContract.deploy(hexFile(string.concat(FX, "tables.hex")));
         verifier = new PoolStarkVerifier(prog, tab);
-        hasher = new PoolRecordHasher();
+        address p2 = DataContract.deploy(hexFile(string.concat(FX, "p2code.hex")));
+        hasher = new PoolRecordHasher(p2);
         uint256 empty = vm.parseUint(vm.readFile(string.concat(FX, "pool2/empty_root.txt")));
         deployCodeTo("ShadePoolV2.sol:ShadePoolV2", abi.encode(TIMELOCK, address(hasher), UNIT, empty), POOL);
         pool = ShadePoolV2(payable(POOL));
@@ -313,6 +314,11 @@ contract ShadePoolV2Test is Test {
         submit(b2);
         assertEq(address(0xf00).balance, before + 0.001 ether);
         assertEq(pool.exitHead(), 2);
+    }
+
+    function test_hasher_pins_permutation_code() public {
+        vm.expectRevert(PoolRecordHasher.BadPermutation.selector);
+        new PoolRecordHasher(address(verifier));
     }
 
     function test_record_chain_matches_circuit() public view {
