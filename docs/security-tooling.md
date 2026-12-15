@@ -52,6 +52,15 @@ Aderyn 0.6.8 is built from the retained source archive (sha256 `2d4afdb52bae30f8
 - `state-variable-could-be-immutable`: the frontier arrays are filled in the constructor. A storage array cannot be `immutable`.
 - `push-zero-opcode` and `unspecific-solidity-pragma`: `foundry.toml` pins solc 0.8.28. The source pragma is `^0.8.24` so the same files compile on that pin. Target testnets are post-Shanghai.
 - `contract-locks-ether`, `strict-equality-contract-balance`, `state-change-without-event`, `unused-public-function`: these are on `CryticShade`, the Medusa harness, not on the pool.
+- `ecrecover`: `WorkBond._recover` rejects an EIP-2 malleable `s`, a `v` other than 27 or 28, and a zero signer. The fault id is the signed message, so a second encoding of the same signature cannot slash twice.
+- `large-numeric-literal`: the `10_000` basis-point denominators are named constants. `1e4` is the same value.
+- `missing-inheritance`: `ShadrToken` matches `IERC20` and `IShadrToken` without inheriting them. `ShadePool` already exposes `nullifiers(uint256)`. `INullifierView` is the read interface work-bond challenges use. The v1 pool is not rewritten to inherit it.
+- `require-revert-in-loop`: an epoch-leaf commit and a note hash revert the whole call when one item is bad. A partial commit would publish a root the circuit cannot open.
+- `return-bomb`: `ShadrTimelock.execute` forwards the queued call with the remaining gas. The target is chosen by the proposer and waits 14 days. A gas cap would fail governance calls that need the rest of the gas.
+- `state-no-address-check`: address zero is a real state. A zero proposer ossifies the timelock, and `renounce` writes it on purpose. A zero buyback swapper makes `sweepBurn` revert `NoSwapper`. `setSecurityFund` still rejects zero.
+- `todo`: `WorkBond.challengeCurator` reverts `NotImplemented`. The comment marks the compliance-layer fault path, which is reserved and covered by a test.
+- `unchecked-return`: `sync` ignores `poke`'s caught-up flag; keepers call `poke` when they need that flag. Account-tree inserts store the root. `sweepBurn` burns the SHADR balance that arrived and checks `minShadrOut`, rather than the swapper's return value. The allowance reset to zero after a checked `approve` is cleanup.
+- `uninitialized-local-variable`: `_sync`'s counter `n` starts at zero and is only the per-call epoch cap.
 
 ### Local run after the WorkBond PQ paths (15 Dec 2026, branch pq/s3-timelock)
 
