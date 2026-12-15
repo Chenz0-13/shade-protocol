@@ -17,18 +17,18 @@ library PoolStarkConsts {
     uint256 internal constant N_ENTRIES = 3405;
     uint256 internal constant ENTRIES_OFF = 640;
     uint256 internal constant PROGRAM_LEN = 17295;
-    uint256 internal constant TABLES_LEN = 15343;
+    uint256 internal constant TABLES_LEN = 15151;
     bytes32 internal constant PROGRAM_CODEHASH = 0xa9810925844c04a04ce7cd556309cd238ccce0f0b8a96467f4efc1e069a578ed;
-    bytes32 internal constant TABLES_CODEHASH = 0xe34db26823d1c58b5f32ffa8fdefddbe62cc9f676de22e389f34336f55db5b75;
+    bytes32 internal constant TABLES_CODEHASH = 0x864f92587f11b8e64105f137f3668139b5f30f7954d8066c87dbc3464839fdb0;
 
     /// (sep0 offset, sep0 length, sep_pcs offset, length, sep_fri offset, length) inside the tables blob.
     function seps(uint256 logN) internal pure returns (uint256, uint256, uint256, uint256, uint256, uint256) {
-        if (logN == 10) return (10855, 268, 11123, 236, 11359, 236);
-        if (logN == 11) return (11595, 268, 11863, 236, 12099, 236);
-        if (logN == 12) return (12335, 268, 12603, 236, 12839, 236);
-        if (logN == 13) return (13075, 268, 13343, 236, 13579, 252);
-        if (logN == 14) return (13831, 268, 14099, 236, 14335, 252);
-        if (logN == 15) return (14587, 268, 14855, 236, 15091, 252);
+        if (logN == 10) return (10855, 268, 11123, 236, 11359, 204);
+        if (logN == 11) return (11563, 268, 11831, 236, 12067, 204);
+        if (logN == 12) return (12271, 268, 12539, 236, 12775, 204);
+        if (logN == 13) return (12979, 268, 13247, 236, 13483, 220);
+        if (logN == 14) return (13703, 268, 13971, 236, 14207, 220);
+        if (logN == 15) return (14427, 268, 14695, 236, 14931, 220);
         revert("size");
     }
 }

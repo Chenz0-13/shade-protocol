@@ -50,7 +50,8 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let n: usize = a.get(1).map(|s| s.parse().unwrap()).unwrap_or(1);
     let out = a.get(2).cloned().unwrap_or("tlog.json".into());
-    let p = config::Params { log_blowup: 6, queries: 28, pow: 20, arity: 3, cap: 0 };
+    let p = pq_pool_circuit::evm::PARAMS;
+    let seps_out = a.get(3).cloned();
     let (val, fri) = config::fri(p);
     let cfg: Cfg = StarkConfig::new(Pcs::new(Dft::default(), val, fri), Ch::from_hasher(Vec::new(), LogKeccak));
     let mut rng = StdRng::seed_from_u64(1);
@@ -95,6 +96,31 @@ fn main() {
         fp.input_openings.len(),
     ));
     std::fs::write(&out, j).unwrap();
+    // Fiat-Shamir separators: sep0 precedes the trace root in the first hash input; sep_pcs precedes the opened
+    // values right after zeta was sampled; sep_fri precedes the first FRI root right after the FRI alpha.
+    if let Some(sp) = seps_out {
+        let troot = bytes_of(&proof.commitments.trace);
+        let in0 = &log[0].0;
+        assert_eq!(&in0[in0.len() - 132..in0.len() - 100], &troot[..]);
+        let sep0 = &in0[..in0.len() - 132];
+        let mont = |x: F| (x.as_canonical_u32() as u64 * ((1u64 << 32) % F::ORDER_U32 as u64) % F::ORDER_U32 as u64) as u32;
+        let mut ob = Vec::new();
+        for e in ov.trace_local.iter().chain(ov.trace_next.as_ref().unwrap()).chain(ov.quotient_chunks.iter().flatten()) {
+            for c in <EF as BasedVectorSpace<F>>::as_basis_coefficients_slice(e) {
+                ob.extend(mont(*c).to_le_bytes());
+            }
+        }
+        let ip = log.iter().find(|(i, _)| i.len() > 32 + ob.len() && i.ends_with(&ob)).expect("opened values hash").0.clone();
+        let sep_pcs = &ip[32..ip.len() - ob.len()];
+        let r0 = bytes_of(&fp.commit_phase_commits[0]);
+        let ifr = log.iter().find(|(i, _)| i.len() > 64 && i.ends_with(&r0)).expect("fri root hash").0.clone();
+        let sep_fri = &ifr[32..ifr.len() - 32];
+        let line = format!("{} {} {} {}\n", proof.degree_bits, hex(sep0), hex(sep_pcs), hex(sep_fri));
+        let mut prev = std::fs::read_to_string(&sp).unwrap_or_default();
+        prev.push_str(&line);
+        std::fs::write(&sp, prev).unwrap();
+        println!("seps log_n {} lens {} {} {}", proof.degree_bits, sep0.len(), sep_pcs.len(), sep_fri.len());
+    }
     println!("hashes {} -> {out}", log.len());
 }
 

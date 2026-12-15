@@ -12,7 +12,7 @@ interface IPoolProofVerifier {
 /// @title PoolStarkVerifier
 /// @notice On-chain verifier for the pool-v2 batch circuit: a Plonky3 uni-STARK over KoalaBear with the quintic
 /// extension X^5 + X^2 - 1, FRI over Keccak-256 Merkle trees (blowup 64, 28 queries, 20-bit query grinding,
-/// arity-8 folding) and a Keccak-256 Fiat-Shamir transcript that reproduces Plonky3's byte for byte.
+/// arity-8 folding down to a 64-coefficient final polynomial) and a Keccak-256 Fiat-Shamir transcript that reproduces Plonky3's byte for byte.
 /// The AIR constraints are evaluated at the out-of-domain point by interpreting a generated register program;
 /// the program, the periodic selector table, constants and transcript separators live in two data contracts
 /// pinned by code hash. Reference implementation: provers/pq-pool-circuit/src/evm.rs (same steps, same layout).
@@ -175,24 +175,32 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                 mstore(add(d, 128), cdf(add(off, 16)))
             }
             function eadd(d, a, b) {
-                for { let c := 0 } lt(c, 160) { c := add(c, 32) } {
-                    mstore(add(d, c), addmod(mload(add(a, c)), mload(add(b, c)), P()))
-                }
+                mstore(d, addmod(mload(a), mload(b), P()))
+                mstore(add(d, 32), addmod(mload(add(a, 32)), mload(add(b, 32)), P()))
+                mstore(add(d, 64), addmod(mload(add(a, 64)), mload(add(b, 64)), P()))
+                mstore(add(d, 96), addmod(mload(add(a, 96)), mload(add(b, 96)), P()))
+                mstore(add(d, 128), addmod(mload(add(a, 128)), mload(add(b, 128)), P()))
             }
             function esub(d, a, b) {
-                for { let c := 0 } lt(c, 160) { c := add(c, 32) } {
-                    mstore(add(d, c), addmod(mload(add(a, c)), sub(P(), mload(add(b, c))), P()))
-                }
+                mstore(d, addmod(mload(a), sub(P(), mload(b)), P()))
+                mstore(add(d, 32), addmod(mload(add(a, 32)), sub(P(), mload(add(b, 32))), P()))
+                mstore(add(d, 64), addmod(mload(add(a, 64)), sub(P(), mload(add(b, 64))), P()))
+                mstore(add(d, 96), addmod(mload(add(a, 96)), sub(P(), mload(add(b, 96))), P()))
+                mstore(add(d, 128), addmod(mload(add(a, 128)), sub(P(), mload(add(b, 128))), P()))
             }
             function eneg(d, a) {
-                for { let c := 0 } lt(c, 160) { c := add(c, 32) } {
-                    mstore(add(d, c), mod(sub(P(), mload(add(a, c))), P()))
-                }
+                mstore(d, mod(sub(P(), mload(a)), P()))
+                mstore(add(d, 32), mod(sub(P(), mload(add(a, 32))), P()))
+                mstore(add(d, 64), mod(sub(P(), mload(add(a, 64))), P()))
+                mstore(add(d, 96), mod(sub(P(), mload(add(a, 96))), P()))
+                mstore(add(d, 128), mod(sub(P(), mload(add(a, 128))), P()))
             }
             function emulb(d, a, k) {
-                for { let c := 0 } lt(c, 160) { c := add(c, 32) } {
-                    mstore(add(d, c), mulmod(mload(add(a, c)), k, P()))
-                }
+                mstore(d, mulmod(mload(a), k, P()))
+                mstore(add(d, 32), mulmod(mload(add(a, 32)), k, P()))
+                mstore(add(d, 64), mulmod(mload(add(a, 64)), k, P()))
+                mstore(add(d, 96), mulmod(mload(add(a, 96)), k, P()))
+                mstore(add(d, 128), mulmod(mload(add(a, 128)), k, P()))
             }
             function esubb(d, a, k) {
                 eset(d, a)
@@ -282,6 +290,172 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                 eset(base, SLOT(8))
             }
 
+            // u = Y u_old + a u_old, u2 = Y u_old - a u_old, with SLOT(9) = Y u_old already computed
+            function halfstep(u, u2, a) {
+                let y := mload(SLOT(9))
+                let t := mulmod(mload(u), a, P())
+                mstore(u, addmod(y, t, P()))
+                mstore(u2, addmod(y, sub(P(), t), P()))
+                y := mload(add(SLOT(9), 32))
+                t := mulmod(mload(add(u, 32)), a, P())
+                mstore(add(u, 32), addmod(y, t, P()))
+                mstore(add(u2, 32), addmod(y, sub(P(), t), P()))
+                y := mload(add(SLOT(9), 64))
+                t := mulmod(mload(add(u, 64)), a, P())
+                mstore(add(u, 64), addmod(y, t, P()))
+                mstore(add(u2, 64), addmod(y, sub(P(), t), P()))
+                y := mload(add(SLOT(9), 96))
+                t := mulmod(mload(add(u, 96)), a, P())
+                mstore(add(u, 96), addmod(y, t, P()))
+                mstore(add(u2, 96), addmod(y, sub(P(), t), P()))
+                y := mload(add(SLOT(9), 128))
+                t := mulmod(mload(add(u, 128)), a, P())
+                mstore(add(u, 128), addmod(y, t, P()))
+                mstore(add(u2, 128), addmod(y, sub(P(), t), P()))
+            }
+            // dst = R^-1 * sum_k m_k alpha^k over a row of ncols little-endian Montgomery words, alpha powers packed
+            // two words per power (85-bit lanes: c0|c1|c2 and c3|c4); lane sums stay below 2^71.
+            function rowsum(row, ncols, apk, dst) {
+                let u := 0
+                let v := 0
+                for { let k := 0 } lt(k, ncols) { k := add(k, 8) } {
+                    let w := calldataload(add(row, shl(2, k)))
+                    w := or(and(shr(8, w), 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff), shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff)))
+                    w := or(and(shr(16, w), 0x0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff), shl(16, and(w, 0x0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff)))
+                    let lanes := sub(ncols, k)
+                    if gt(lanes, 8) { lanes := 8 }
+                    let pk := add(apk, shl(6, k))
+                    for { let j := 0 } lt(j, lanes) { j := add(j, 1) } {
+                        let m := shr(224, shl(shl(5, j), w))
+                        u := add(u, mul(m, mload(pk)))
+                        v := add(v, mul(m, mload(add(pk, 32))))
+                        pk := add(pk, 64)
+                    }
+                }
+                let lm := 0x1fffffffffffffffffffff
+                mstore(dst, mulmod(mod(and(u, lm), P()), RINV(), P()))
+                mstore(add(dst, 32), mulmod(mod(and(shr(85, u), lm), P()), RINV(), P()))
+                mstore(add(dst, 64), mulmod(mod(shr(170, u), P()), RINV(), P()))
+                mstore(add(dst, 96), mulmod(mod(and(v, lm), P()), RINV(), P()))
+                mstore(add(dst, 128), mulmod(mod(shr(85, v), P()), RINV(), P()))
+            }
+
+            // sibling values (n words, 8 little-endian Montgomery words per calldata load) into EV, skipping the
+            // ext slot of the queried position (words from index split on shift by one ext)
+            function decodesibs(sib, nw, split) {
+                for { let t := 0 } lt(t, nw) { t := add(t, 8) } {
+                    let w := calldataload(add(sib, shl(2, t)))
+                    w := or(and(shr(8, w), 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff), shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff)))
+                    w := or(and(shr(16, w), 0x0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff), shl(16, and(w, 0x0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff)))
+                    let lanes := sub(nw, t)
+                    if gt(lanes, 8) { lanes := 8 }
+                    for { let jj := 0 } lt(jj, lanes) { jj := add(jj, 1) } {
+                        let xv := shr(224, shl(shl(5, jj), w))
+                        if iszero(lt(xv, P())) { fail(1) }
+                        let tt := add(t, jj)
+                        let dst := add(EV(), shl(5, tt))
+                        if iszero(lt(tt, split)) { dst := add(dst, 160) }
+                        mstore(dst, mulmod(xv, RINV(), P()))
+                    }
+                }
+            }
+
+            // dst = sum_k c_k x^k over the 64 packed coefficients (lane sums < 2^68)
+            function finaleval(fpk, x, dst) {
+                let u := 0
+                let v := 0
+                let xp := 1
+                for { let pk := fpk } lt(pk, add(fpk, 4096)) { pk := add(pk, 64) } {
+                    u := add(u, mul(xp, mload(pk)))
+                    v := add(v, mul(xp, mload(add(pk, 32))))
+                    xp := mulmod(xp, x, P())
+                }
+                let lm := 0x1fffffffffffffffffffff
+                mstore(dst, mod(and(u, lm), P()))
+                mstore(add(dst, 32), mod(and(shr(85, u), lm), P()))
+                mstore(add(dst, 64), mod(shr(170, u), P()))
+                mstore(add(dst, 96), mod(and(v, lm), P()))
+                mstore(add(dst, 128), mod(shr(85, v), P()))
+            }
+
+            function periodic(logN, eb, nEnt) {
+                let yp := QD() // Y_l = y^(2^l), l = 0..10
+                eset(yp, SLOT(1))
+                for { let i := 10 } lt(i, logN) { i := add(i, 1) } { emul(yp, yp, yp) }
+                for { let l := 1 } lt(l, 11) { l := add(l, 1) } {
+                    let prev := add(yp, mul(160, sub(l, 1)))
+                    emul(add(prev, 160), prev, prev)
+                }
+                esubb(SLOT(5), add(yp, 1600), 1)
+                einv(BIG(), SLOT(5))
+                emulb(SLOT(5), SLOT(5), 2128625665) // (y^1024 - 1) / 1024
+                for { let l := 10 } l {} {
+                    l := sub(l, 1)
+                    let half := shl(sub(9, l), 1)
+                    let yl := add(yp, mul(160, l))
+                    let g := gen(sub(10, l))
+                    let a := 1
+                    for { let i := 0 } lt(i, half) { i := add(i, 1) } {
+                        let u := add(BIG(), mul(160, i))
+                        emul(SLOT(9), yl, u)
+                        halfstep(u, add(u, mul(160, half)), a)
+                        a := mulmod(a, g, P())
+                    }
+                }
+                for { let c := 0 } lt(c, 39) { c := add(c, 1) } { ebase(add(PER(), mul(160, c)), 0) }
+                for { let e := 0 } lt(e, nEnt) {} {
+                    let col := and(shr(5, shr(232, mload(add(eb, mul(3, e))))), 63)
+                    let s0 := 0
+                    let s1 := 0
+                    let s2 := 0
+                    let s3 := 0
+                    let s4 := 0
+                    let vs := 0
+                    for {} lt(e, nEnt) { e := add(e, 1) } {
+                        let ent := shr(232, mload(add(eb, mul(3, e))))
+                        if iszero(eq(and(shr(5, ent), 63), col)) { break }
+                        let k := and(ent, 31)
+                        vs := add(vs, shl(k, 1))
+                        let ip := add(BIG(), mul(160, shr(11, ent)))
+                        s0 := add(s0, shl(k, mload(ip)))
+                        s1 := add(s1, shl(k, mload(add(ip, 32))))
+                        s2 := add(s2, shl(k, mload(add(ip, 64))))
+                        s3 := add(s3, shl(k, mload(add(ip, 96))))
+                        s4 := add(s4, shl(k, mload(add(ip, 128))))
+                    }
+                    let pcol := add(PER(), mul(160, col))
+                    mstore(pcol, mod(s0, P()))
+                    mstore(add(pcol, 32), mod(s1, P()))
+                    mstore(add(pcol, 64), mod(s2, P()))
+                    mstore(add(pcol, 96), mod(s3, P()))
+                    mstore(add(pcol, 128), mod(s4, P()))
+                    emul(pcol, pcol, yp)
+                    esubb(pcol, pcol, mod(vs, P()))
+                    emul(pcol, pcol, SLOT(5))
+                }
+            }
+
+
+            function runprog(reg, nOp) {
+                ebase(SLOT(11), 0)
+                let pp := PROG()
+                for { let pend := add(pp, mul(5, nOp)) } lt(pp, pend) { pp := add(pp, 5) } {
+                    let w := shr(216, mload(pp))
+                    let a := add(reg, mul(160, and(shr(12, w), 0xfff)))
+                    switch shr(36, w)
+                    case 0 { eadd(add(reg, mul(160, and(shr(24, w), 0xfff))), a, add(reg, mul(160, and(w, 0xfff)))) }
+                    case 1 { esub(add(reg, mul(160, and(shr(24, w), 0xfff))), a, add(reg, mul(160, and(w, 0xfff)))) }
+                    case 2 { emul(add(reg, mul(160, and(shr(24, w), 0xfff))), a, add(reg, mul(160, and(w, 0xfff)))) }
+                    case 5 {
+                        emul(SLOT(11), SLOT(11), SLOT(0))
+                        eadd(SLOT(11), SLOT(11), a)
+                    }
+                    case 3 { emulb(add(reg, mul(160, and(shr(24, w), 0xfff))), a, mload(add(reg, mul(160, and(w, 0xfff))))) }
+                    case 4 { eneg(add(reg, mul(160, and(shr(24, w), 0xfff))), a) }
+                    default { fail(7) }
+                }
+            }
+
             // ------------------------------------------------------------ transcript
             function tobs(src, len) {
                 if len {
@@ -351,20 +525,26 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                 esub(add(dst, 480), SLOT(17), SLOT(19))
             }
             // fold the arity-(1<<la) row at EV() into SLOT(32)
-            function foldrow(idx, lh, la, beta) {
-                let g := gen(add(lh, la))
-                let power := revb(idx, lh)
+            // tb: g^(2^k) at tb + 32k and g^(-2^k) at tb + 704 + 32k, g = gen(lh + la)
+            function foldrow(idx, lh, la, beta, tb) {
+                let start := 1
+                let sinv := 1
+                for { let b := 0 } lt(b, lh) { b := add(b, 1) } {
+                    if and(shr(b, idx), 1) {
+                        let k := shl(5, sub(sub(lh, 1), b))
+                        start := mulmod(start, mload(add(tb, k)), P())
+                        sinv := mulmod(sinv, mload(add(tb, add(704, k))), P())
+                    }
+                }
                 if eq(la, 1) {
-                    let start := bexp(g, power)
                     eadd(SLOT(16), EV(), add(EV(), 160))
                     emulb(SLOT(16), SLOT(16), 1065353217)
                     esub(SLOT(17), EV(), add(EV(), 160))
                     emul(SLOT(17), SLOT(17), beta)
-                    emulb(SLOT(17), SLOT(17), binv(addmod(start, start, P())))
+                    emulb(SLOT(17), SLOT(17), mulmod(sinv, 1065353217, P()))
                     eadd(SLOT(32), SLOT(16), SLOT(17))
                     leave
                 }
-                let sinv := bexp(g, sub(shl(add(lh, la), 1), power))
                 emulb(SLOT(33), beta, sinv)
                 if eq(la, 2) {
                     ifft4(EV(), IFT(), sub(P(), gen(2)))
@@ -441,39 +621,41 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                         n := add(n, 1)
                     }
                 }
-                let used := 0
+                let sEnd := next
                 for { let lvl := 0 } lt(lvl, depth) { lvl := add(lvl, 1) } {
-                    let w := 0
-                    for { let i := 0 } lt(i, n) {} {
-                        let pi := add(L, shl(6, i))
-                        let idx := mload(pi)
-                        let parent := 0
-                        let paired := 0
-                        if iszero(and(idx, 1)) {
-                            if lt(add(i, 1), n) { paired := eq(mload(add(pi, 64)), add(idx, 1)) }
-                        }
-                        switch paired
-                        case 1 {
-                            parent := h2(mload(add(pi, 32)), mload(add(pi, 96)))
-                            i := add(i, 2)
+                    let w := L
+                    let rp := L
+                    let end := add(L, shl(6, n))
+                    for {} lt(rp, end) {} {
+                        let idx := mload(rp)
+                        switch and(idx, 1)
+                        case 0 {
+                            mstore(0, mload(add(rp, 32)))
+                            let nx := add(rp, 64)
+                            switch and(lt(nx, end), eq(mload(nx), add(idx, 1)))
+                            case 1 {
+                                mstore(32, mload(add(nx, 32)))
+                                rp := add(nx, 64)
+                            }
+                            default {
+                                mstore(32, calldataload(sp))
+                                sp := add(sp, 32)
+                                rp := nx
+                            }
                         }
                         default {
-                            if iszero(lt(used, cnt)) { fail(41) }
-                            let sib := calldataload(add(sp, shl(5, used)))
-                            used := add(used, 1)
-                            switch and(idx, 1)
-                            case 0 { parent := h2(mload(add(pi, 32)), sib) }
-                            default { parent := h2(sib, mload(add(pi, 32))) }
-                            i := add(i, 1)
+                            mstore(0, calldataload(sp))
+                            mstore(32, mload(add(rp, 32)))
+                            sp := add(sp, 32)
+                            rp := add(rp, 64)
                         }
-                        let pw := add(L, shl(6, w))
-                        mstore(pw, shr(1, idx))
-                        mstore(add(pw, 32), parent)
-                        w := add(w, 1)
+                        mstore(w, shr(1, idx))
+                        mstore(add(w, 32), keccak256(0, 64))
+                        w := add(w, 64)
                     }
-                    n := w
+                    n := shr(6, sub(w, L))
                 }
-                if iszero(eq(used, cnt)) { fail(42) }
+                if iszero(eq(sp, sEnd)) { fail(42) }
                 if iszero(and(eq(n, 1), eq(mload(add(L, 32)), root))) { fail(43) }
             }
 
@@ -482,7 +664,7 @@ contract PoolStarkVerifier is IPoolProofVerifier {
             let logN := byte(0, calldataload(pOff))
             if or(lt(logN, 10), gt(logN, 15)) { fail(2) }
             let logH := add(logN, 6)
-            let rounds := div(add(logN, 2), 3)
+            let rounds := div(sub(logN, 4), 3) // ceil((logN - 6) / 3): fold down to the 64-coefficient final poly
             mstore(M(0), logN)
             mstore(M(1), logH)
             mstore(M(2), rounds)
@@ -491,10 +673,10 @@ contract PoolStarkVerifier is IPoolProofVerifier {
             let open := add(pOff, 65)
             let friRoots := add(open, 8920)
             let finalOff := add(friRoots, shl(5, rounds))
-            let powOff := add(finalOff, 20)
+            let powOff := add(finalOff, 1280)
             let qdata := add(powOff, 4)
             // per query: trace row, quotient row, siblings of every round (arity 8 except the last)
-            let lastLa := sub(logN, mul(3, sub(rounds, 1)))
+            let lastLa := sub(sub(logN, 6), mul(3, sub(rounds, 1)))
             let qs := add(add(mul(4, regsWidth), 40), mul(20, add(mul(7, sub(rounds, 1)), sub(shl(lastLa, 1), 1))))
             mstore(M(6), open)
             mstore(M(10), qdata)
@@ -524,7 +706,7 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                 tobscd(add(friRoots, shl(5, r)), 32)
                 tef(SLOT(add(36, r)))
             }
-            tobscd(finalOff, 20)
+            tobscd(finalOff, 1280)
             pop(tbyte())
             if iszero(lt(cdw(powOff), P())) { fail(5) }
             tobscd(powOff, 4)
@@ -532,59 +714,14 @@ contract PoolStarkVerifier is IPoolProofVerifier {
             for { let q := 0 } lt(q, 28) { q := add(q, 1) } {
                 mstore(add(IDX(), shl(5, q)), and(tu32(), sub(shl(logH, 1), 1)))
             }
-            ecd(SLOT(4), finalOff)
 
             // ------------------------------------------------------------ periodic selector values at zeta
-            {
-                eset(SLOT(6), SLOT(1))
-                for { let i := 10 } lt(i, logN) { i := add(i, 1) } { emul(SLOT(6), SLOT(6), SLOT(6)) }
-                eset(SLOT(5), SLOT(6))
-                for { let i := 0 } lt(i, 10) { i := add(i, 1) } { emul(SLOT(5), SLOT(5), SLOT(5)) }
-                esubb(SLOT(5), SLOT(5), 1)
-                emulb(SLOT(5), SLOT(5), 2128625665) // (y^1024 - 1) / 1024
-                let h := gen(10)
-                // prefix products of d_i = y - h^i
-                let hp := 1
-                for { let i := 0 } lt(i, 1024) { i := add(i, 1) } {
-                    let pi := add(BIG(), mul(160, i))
-                    esubb(SLOT(9), SLOT(6), hp)
-                    switch i
-                    case 0 { eset(pi, SLOT(9)) }
-                    default { emul(pi, sub(pi, 160), SLOT(9)) }
-                    hp := mulmod(hp, h, P())
-                }
-                einv(SLOT(8), add(BIG(), mul(160, 1023)))
-                for { let c := 0 } lt(c, 39) { c := add(c, 1) } { ebase(add(PER(), mul(160, c)), 0) }
-                let hinv := binv(h)
-                hp := hinv // h^1023
-                let e := 0
-                let eb := add(TAB(), entriesOff)
-                for { let i := 1024 } i {} {
-                    i := sub(i, 1)
-                    esubb(SLOT(9), SLOT(6), hp)
-                    switch i
-                    case 0 { eset(SLOT(7), SLOT(8)) }
-                    default {
-                        emul(SLOT(7), SLOT(8), add(BIG(), mul(160, sub(i, 1))))
-                        emul(SLOT(8), SLOT(8), SLOT(9))
-                    }
-                    emulb(SLOT(7), SLOT(7), hp) // h^i / (y - h^i)
-                    for {} lt(e, nEntries) {} {
-                        let ent := shr(232, mload(add(eb, mul(3, e))))
-                        if iszero(eq(shr(11, ent), i)) { break }
-                        let col := and(shr(5, ent), 63)
-                        emulb(SLOT(10), SLOT(7), shl(and(ent, 31), 1))
-                        let pcol := add(PER(), mul(160, col))
-                        eadd(pcol, pcol, SLOT(10))
-                        e := add(e, 1)
-                    }
-                    hp := mulmod(hp, hinv, P())
-                }
-                for { let c := 0 } lt(c, 39) { c := add(c, 1) } {
-                    let pcol := add(PER(), mul(160, c))
-                    emul(pcol, pcol, SLOT(5))
-                }
-            }
+            // P_c(y) = (y^1024 - 1)/1024 * sum_i v_ci h^i / (y - h^i), y = zeta^(n/1024), h = gen(10).
+            // The 1024 inverses come from one inversion of y^1024 - 1 and nine halving levels:
+            // 1/(Y - a) = Y u + a u and 1/(Y + a) = Y u - a u with u = 1/(Y^2 - a^2) (h^512 = -1).
+            // Entries are column-major (col, row ascending), weights v = 2^k, so sums stay unreduced (< 2^72).
+            // h^i / (y - h^i) = y / (y - h^i) - 1, so P_c(y) = (y^1024 - 1)/1024 * (y * sum_i v_ci / (y - h^i) - sum_i v_ci).
+            periodic(logN, add(TAB(), entriesOff), nEntries)
 
             // ------------------------------------------------------------ selectors, register file, program
             {
@@ -616,29 +753,7 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                 for { let i := 0 } lt(i, nConsts) { i := add(i, 1) } {
                     ebase(add(reg, mul(160, add(rConst, i))), shr(224, mload(add(TAB(), shl(2, i)))))
                 }
-                ebase(SLOT(11), 0)
-                let pp := PROG()
-                for { let t := 0 } lt(t, nOps) { t := add(t, 1) } {
-                    let w := shr(216, mload(add(pp, mul(5, t))))
-                    let op := shr(36, w)
-                    let a := add(reg, mul(160, and(shr(12, w), 0xfff)))
-                    switch op
-                    case 5 {
-                        emul(SLOT(11), SLOT(11), SLOT(0))
-                        eadd(SLOT(11), SLOT(11), a)
-                    }
-                    default {
-                        let d := add(reg, mul(160, and(shr(24, w), 0xfff)))
-                        let b := add(reg, mul(160, and(w, 0xfff)))
-                        switch op
-                        case 0 { eadd(d, a, b) }
-                        case 1 { esub(d, a, b) }
-                        case 2 { emul(d, a, b) }
-                        case 3 { emulb(d, a, mload(b)) }
-                        case 4 { eneg(d, a) }
-                        default { fail(7) }
-                    }
-                }
+                runprog(reg, nOps)
                 // quotient from the two chunks: zps0 = (u + 1) / 2, zps1 = (1 - u) / 2, u = (zeta / 3)^n
                 emulb(SLOT(28), SLOT(1), 710235478) // zeta / 3
                 for { let i := 0 } lt(i, logN) { i := add(i, 1) } { emul(SLOT(28), SLOT(28), SLOT(28)) }
@@ -663,35 +778,80 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                 eadd(SLOT(31), SLOT(29), SLOT(30))
                 emul(SLOT(16), SLOT(11), SLOT(24))
                 if iszero(eeq(SLOT(16), SLOT(31))) { fail(8) }
+                // opened-value sums for FRI, Horner in the FRI alpha over the decoded registers:
+                // SLOT(12) = sum_k a^k t_k, SLOT(13) = sum_k a^k n_k, SLOT(14) = sum_k a^k q_k (13, 14 rescaled in FRI)
+                ebase(SLOT(12), 0)
+                ebase(SLOT(13), 0)
+                for { let k := regsWidth } k {} {
+                    k := sub(k, 1)
+                    emul(SLOT(12), SLOT(12), SLOT(2))
+                    eadd(SLOT(12), SLOT(12), add(reg, mul(160, k)))
+                    emul(SLOT(13), SLOT(13), SLOT(2))
+                    eadd(SLOT(13), SLOT(13), add(reg, mul(160, add(regsWidth, k))))
+                }
+                ebase(SLOT(14), 0)
+                for { let k := 10 } k {} {
+                    k := sub(k, 1)
+                    ecd(SLOT(16), add(open, mul(20, add(mul(2, regsWidth), k))))
+                    emul(SLOT(14), SLOT(14), SLOT(2))
+                    eadd(SLOT(14), SLOT(14), SLOT(16))
+                }
             }
 
             // ------------------------------------------------------------ FRI
             {
-                // alpha powers (reuse the register area)
+                // alpha powers a^0..a^W and a^2W..a^(2W+9) (reuse the register area); the rows only need these
                 let ap := BIG()
                 ebase(ap, 1)
-                for { let k := 1 } lt(k, 446) { k := add(k, 1) } {
+                for { let k := 1 } iszero(gt(k, regsWidth)) { k := add(k, 1) } {
                     emul(add(ap, mul(160, k)), add(ap, mul(160, sub(k, 1))), SLOT(2))
                 }
                 eset(SLOT(15), add(ap, mul(160, regsWidth)))
-                ebase(SLOT(12), 0)
-                ebase(SLOT(13), 0)
-                ebase(SLOT(14), 0)
-                for { let k := 0 } lt(k, regsWidth) { k := add(k, 1) } {
-                    ecd(SLOT(16), add(open, mul(20, k)))
-                    emul(SLOT(16), SLOT(16), add(ap, mul(160, k)))
-                    eadd(SLOT(12), SLOT(12), SLOT(16))
-                    ecd(SLOT(16), add(open, mul(20, add(regsWidth, k))))
-                    emul(SLOT(16), SLOT(16), add(ap, mul(160, add(regsWidth, k))))
-                    eadd(SLOT(13), SLOT(13), SLOT(16))
+                {
+                    let q0 := add(ap, mul(320, regsWidth))
+                    emul(q0, SLOT(15), SLOT(15))
+                    for { let k := 1 } lt(k, 10) { k := add(k, 1) } {
+                        emul(add(q0, mul(160, k)), add(q0, mul(160, sub(k, 1))), SLOT(2))
+                    }
+                    emul(SLOT(13), SLOT(13), SLOT(15))
+                    emul(SLOT(14), SLOT(14), q0)
                 }
-                for { let k := 0 } lt(k, 10) { k := add(k, 1) } {
-                    let j := add(mul(2, regsWidth), k)
-                    ecd(SLOT(16), add(open, mul(20, j)))
-                    emul(SLOT(16), SLOT(16), add(ap, mul(160, j)))
-                    eadd(SLOT(14), SLOT(14), SLOT(16))
+                let apk := add(ap, 71360) // packed powers, 64 bytes each, same indices
+                for { let k := 0 } lt(k, 446) { k := add(k, 1) } {
+                    if and(gt(k, regsWidth), lt(k, mul(2, regsWidth))) { k := mul(2, regsWidth) }
+                    let a := add(ap, mul(160, k))
+                    let pk := add(apk, shl(6, k))
+                    mstore(pk, or(or(mload(a), shl(85, mload(add(a, 32)))), shl(170, mload(add(a, 64)))))
+                    mstore(add(pk, 32), or(mload(add(a, 96)), shl(85, mload(add(a, 128)))))
                 }
                 emulb(SLOT(3), SLOT(1), gen(logN)) // zeta_next
+                // per-round tables of g^(2^k), g^(-2^k) for g = gen(height before the round)
+                let ftb := add(ap, 0x19000)
+                // final polynomial: 64 ext coefficients, packed two words each (85-bit lanes) for lazy evaluation
+                let fpk := add(ap, 0x1b000)
+                for { let k := 0 } lt(k, 64) { k := add(k, 1) } {
+                    let off := add(finalOff, mul(20, k))
+                    let pk := add(fpk, shl(6, k))
+                    mstore(pk, or(or(cdf(off), shl(85, cdf(add(off, 4)))), shl(170, cdf(add(off, 8)))))
+                    mstore(add(pk, 32), or(cdf(add(off, 12)), shl(85, cdf(add(off, 16)))))
+                }
+                {
+                    let lhr := logH
+                    for { let r := 0 } lt(r, rounds) { r := add(r, 1) } {
+                        let tb := add(ftb, mul(1408, r))
+                        let g := gen(lhr)
+                        let gi := binv(g)
+                        for { let k := 0 } lt(k, lhr) { k := add(k, 1) } {
+                            mstore(add(tb, shl(5, k)), g)
+                            mstore(add(tb, add(704, shl(5, k))), gi)
+                            g := mulmod(g, g, P())
+                            gi := mulmod(gi, gi, P())
+                        }
+                        let la := 3
+                        if eq(r, sub(rounds, 1)) { la := lastLa }
+                        lhr := sub(lhr, la)
+                    }
+                }
                 let gh := gen(logH)
                 for { let q := 0 } lt(q, 28) { q := add(q, 1) } {
                     let x := mulmod(3, bexp(gh, revb(mload(add(IDX(), shl(5, q))), logH)), P())
@@ -705,49 +865,11 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                     let idx := mload(add(IDX(), shl(5, q)))
                     let x := mload(add(QX(), shl(5, q)))
                     let row := add(qdata, mul(q, qs))
-                    // sx_t = sum alpha^k row[k] (Montgomery words, one R^-1 at the end)
+                    // sx_t = sum alpha^k row[k], sx_q likewise (Montgomery words, one R^-1 at the end)
+                    rowsum(row, regsWidth, apk, SLOT(18))
                     {
-                        let s0 := 0
-                        let s1 := 0
-                        let s2 := 0
-                        let s3 := 0
-                        let s4 := 0
-                        for { let k := 0 } lt(k, regsWidth) { k := add(k, 1) } {
-                            let m := cdw(add(row, shl(2, k)))
-                            let a := add(ap, mul(160, k))
-                            s0 := add(s0, mul(m, mload(a)))
-                            s1 := add(s1, mul(m, mload(add(a, 32))))
-                            s2 := add(s2, mul(m, mload(add(a, 64))))
-                            s3 := add(s3, mul(m, mload(add(a, 96))))
-                            s4 := add(s4, mul(m, mload(add(a, 128))))
-                        }
-                        mstore(SLOT(18), mulmod(mod(s0, P()), RINV(), P()))
-                        mstore(add(SLOT(18), 32), mulmod(mod(s1, P()), RINV(), P()))
-                        mstore(add(SLOT(18), 64), mulmod(mod(s2, P()), RINV(), P()))
-                        mstore(add(SLOT(18), 96), mulmod(mod(s3, P()), RINV(), P()))
-                        mstore(add(SLOT(18), 128), mulmod(mod(s4, P()), RINV(), P()))
-                    }
-                    {
-                        let s0 := 0
-                        let s1 := 0
-                        let s2 := 0
-                        let s3 := 0
-                        let s4 := 0
                         let qrow := add(row, shl(2, regsWidth))
-                        for { let k := 0 } lt(k, 10) { k := add(k, 1) } {
-                            let m := cdw(add(qrow, shl(2, k)))
-                            let a := add(ap, mul(160, add(mul(2, regsWidth), k)))
-                            s0 := add(s0, mul(m, mload(a)))
-                            s1 := add(s1, mul(m, mload(add(a, 32))))
-                            s2 := add(s2, mul(m, mload(add(a, 64))))
-                            s3 := add(s3, mul(m, mload(add(a, 96))))
-                            s4 := add(s4, mul(m, mload(add(a, 128))))
-                        }
-                        mstore(SLOT(19), mulmod(mod(s0, P()), RINV(), P()))
-                        mstore(add(SLOT(19), 32), mulmod(mod(s1, P()), RINV(), P()))
-                        mstore(add(SLOT(19), 64), mulmod(mod(s2, P()), RINV(), P()))
-                        mstore(add(SLOT(19), 96), mulmod(mod(s3, P()), RINV(), P()))
-                        mstore(add(SLOT(19), 128), mulmod(mod(s4, P()), RINV(), P()))
+                        rowsum(qrow, 10, add(apk, shl(7, regsWidth)), SLOT(19))
                         calldatacopy(ROWSCR(), qrow, 40)
                         let l1 := add(LEAVES(1), shl(6, q))
                         mstore(l1, idx)
@@ -778,31 +900,30 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                         if eq(r, sub(rounds, 1)) { la := lastLa }
                         let ar := shl(la, 1)
                         let pos := and(i, sub(ar, 1))
-                        for { let j := 0 } lt(j, ar) { j := add(j, 1) } {
-                            let ej := add(EV(), mul(160, j))
-                            switch eq(j, pos)
-                            case 1 {
-                                eset(ej, SLOT(32))
-                                let lb := add(LB(), mul(20, j))
-                                mstore(lb, shl(224, montle(mload(ej))))
-                                mstore(add(lb, 4), shl(224, montle(mload(add(ej, 32)))))
-                                mstore(add(lb, 8), shl(224, montle(mload(add(ej, 64)))))
-                                mstore(add(lb, 12), shl(224, montle(mload(add(ej, 96)))))
-                                mstore(add(lb, 16), shl(224, montle(mload(add(ej, 128)))))
-                            }
-                            default {
-                                ecd(ej, sib)
-                                calldatacopy(add(LB(), mul(20, j)), sib, 20)
-                                sib := add(sib, 20)
-                            }
+                        {
+                            // leaf bytes: siblings before pos, own value, siblings after pos
+                            let ej := add(EV(), mul(160, pos))
+                            eset(ej, SLOT(32))
+                            calldatacopy(LB(), sib, mul(20, pos))
+                            let lb := add(LB(), mul(20, pos))
+                            mstore(lb, shl(224, montle(mload(ej))))
+                            mstore(add(lb, 4), shl(224, montle(mload(add(ej, 32)))))
+                            mstore(add(lb, 8), shl(224, montle(mload(add(ej, 64)))))
+                            mstore(add(lb, 12), shl(224, montle(mload(add(ej, 96)))))
+                            mstore(add(lb, 16), shl(224, montle(mload(add(ej, 128)))))
+                            calldatacopy(add(lb, 20), add(sib, mul(20, pos)), mul(20, sub(sub(ar, 1), pos)))
+                            decodesibs(sib, mul(5, sub(ar, 1)), mul(5, pos))
+                            sib := add(sib, mul(20, sub(ar, 1)))
                         }
                         let lf := add(LEAVES(add(2, r)), shl(6, q))
                         i := shr(la, i)
                         lh := sub(lh, la)
                         mstore(lf, i)
                         mstore(add(lf, 32), keccak256(LB(), mul(20, ar)))
-                        foldrow(i, lh, la, SLOT(add(36, r)))
+                        foldrow(i, lh, la, SLOT(add(36, r)), add(ftb, mul(1408, r)))
                     }
+                    // final polynomial at x = gen(12)^rev(i, 12) (log_blowup 6 + log_final 6, unshifted domain)
+                    finaleval(fpk, bexp(gen(12), revb(i, 12)), SLOT(4))
                     if iszero(eeq(SLOT(32), SLOT(4))) { fail(9) }
                 }
                 // Merkle multiproofs: trace, quotient, then every FRI round

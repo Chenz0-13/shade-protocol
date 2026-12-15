@@ -18,7 +18,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let arg = |i: usize, d: usize| a.get(i).map(|s| s.parse().unwrap()).unwrap_or(d);
     let n = arg(1, 4);
-    let p = config::Params { log_blowup: arg(2, 4), queries: arg(3, 44), pow: arg(4, 16), arity: arg(5, 3), cap: arg(6, 0) };
+    let p = config::Params { log_blowup: arg(2, 4), queries: arg(3, 44), pow: arg(4, 16), arity: arg(5, 3), cap: arg(6, 0), final_poly: arg(7, 0) };
     let out_dir = a.get(7).cloned();
     let mut rng = StdRng::seed_from_u64(42);
     let h = Hasher::default();

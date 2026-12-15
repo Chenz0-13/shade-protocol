@@ -1,7 +1,7 @@
 //! Generates the EVM verifier's data blobs, constants and test fixtures:
 //!   gen_evm <out_dir> <sol_consts_path>
 //! program.hex: constraint program (5 bytes per op: op 4 bits | dst 12 | a 12 | b 12, big-endian)
-//! tables.hex: constants (u32 BE) | periodic entries (3 bytes: row 10 | col 6 | log2 value 5, rows descending) |
+//! tables.hex: constants (u32 BE) | periodic entries (3 bytes: row 10 | col 6 | log2 value 5, column-major: col then row ascending) |
 //!             Fiat-Shamir separators for log_n 10..=15 (sep0, sep_pcs, sep_fri each)
 //! fixture_<n>.hex / fixture_<n>.pv: encoded proofs and public values for forge tests.
 use p3_field::{BasedVectorSpace, PrimeCharacteristicRing, PrimeField32};
@@ -32,8 +32,8 @@ fn main() {
     }
     let table = periodic_table();
     let mut entries = Vec::new();
-    for row in (0..BLOCK).rev() {
-        for (col, c) in table.iter().enumerate() {
+    for (col, c) in table.iter().enumerate() {
+        for row in 0..BLOCK {
             let v = c[row].as_canonical_u32();
             if v != 0 {
                 assert!(v.is_power_of_two());

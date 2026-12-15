@@ -31,16 +31,18 @@ pub struct Params {
     pub pow: usize,
     pub arity: usize,
     pub cap: usize,
+    /// log2 of the final FRI polynomial length (folding stops at log_blowup + final_poly).
+    pub final_poly: usize,
 }
 
 /// The step-4 103-bit configuration.
-pub const DEFAULT: Params = Params { log_blowup: 4, queries: 44, pow: 16, arity: 3, cap: 0 };
+pub const DEFAULT: Params = Params { log_blowup: 4, queries: 44, pow: 16, arity: 3, cap: 0, final_poly: 0 };
 
 pub fn fri(p: Params) -> (ValMmcs, FriParameters<ChMmcs>) {
     let val = ValMmcs::new(SerializingHasher::new(Keccak256Hash), C::new(Keccak256Hash), p.cap);
     let fri = FriParameters {
         log_blowup: p.log_blowup,
-        log_final_poly_len: 0,
+        log_final_poly_len: p.final_poly,
         max_log_arity: p.arity,
         num_queries: p.queries,
         batch_proof_of_work_bits: 0,

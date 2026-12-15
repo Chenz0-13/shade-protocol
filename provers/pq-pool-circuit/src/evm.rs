@@ -26,12 +26,15 @@ pub const OPEN_EXT: usize = 2 * WIDTH + NUM_CHUNKS * 5;
 pub const OPEN_BYTES: usize = OPEN_EXT * 20;
 pub const MIN_LOG_N: usize = 10;
 pub const MAX_LOG_N: usize = 15;
-pub const PARAMS: config::Params = config::Params { log_blowup: 6, queries: 28, pow: 20, arity: 3, cap: 0 };
+pub const PARAMS: config::Params = config::Params { log_blowup: 6, queries: 28, pow: 20, arity: 3, cap: 0, final_poly: LOG_FINAL };
+/// Final FRI polynomial: 2^LOG_FINAL coefficients (two fewer arity-8 rounds than folding to a constant).
+pub const LOG_FINAL: usize = 6;
 
-/// FRI folding schedule: arity 8 rounds, remainder last (matches Plonky3's fold_schedule for one input height).
+/// FRI folding schedule: arity 8 rounds, remainder last, down to the final polynomial (matches Plonky3's
+/// fold_schedule for one input height).
 pub fn schedule(log_n: usize) -> Vec<usize> {
     let mut v = Vec::new();
-    let mut r = log_n;
+    let mut r = log_n - LOG_FINAL;
     while r > 0 {
         let a = r.min(3);
         v.push(a);
@@ -82,7 +85,7 @@ fn cap_root<T: serde::Serialize>(c: &T) -> Vec<u8> {
 }
 
 /// Calldata layout (field elements are 4-byte little-endian Montgomery words, as the transcript hashes them):
-/// u8 log_n | trace root | quotient root | opened values (2W+10 ext) | R FRI roots | final poly (1 ext) |
+/// u8 log_n | trace root | quotient root | opened values (2W+10 ext) | R FRI roots | final poly (2^LOG_FINAL ext) |
 /// query PoW witness | per query: trace row (W), quotient row (10), per round (arity-1) sibling ext values |
 /// Merkle streams for trace, quotient, FRI rounds: u16 BE count + count digests.
 pub fn encode(proof: &Proof) -> Vec<u8> {
@@ -97,8 +100,10 @@ pub fn encode(proof: &Proof) -> Vec<u8> {
     for c in &fp.commit_phase_commits {
         o.extend(cap_root(c));
     }
-    assert_eq!(fp.final_poly.len(), 1);
-    o.extend(ef_bytes(&fp.final_poly[0]));
+    assert_eq!(fp.final_poly.len(), 1 << LOG_FINAL);
+    for c in &fp.final_poly {
+        o.extend(ef_bytes(c));
+    }
     o.extend(mont(fp.query_pow_witness));
     for q in 0..NUM_QUERIES {
         for b in &fp.input_openings {
@@ -601,7 +606,7 @@ pub fn verify(bytes: &[u8], pv: &[F], prog: &Program) -> Result<(), String> {
     let open_bytes = &bytes[open_start..rd.p];
     let fri_roots: Vec<&[u8]> = sched.iter().map(|_| rd.take(32)).collect::<Result<_, _>>()?;
     let fp_start = rd.p;
-    let final_poly = rd.ef(ri)?;
+    let final_poly: Vec<EF> = (0..1usize << LOG_FINAL).map(|_| rd.ef(ri)).collect::<Result<_, _>>()?;
     let fp_bytes = &bytes[fp_start..rd.p];
     let pow_bytes = rd.take(4)?;
     if u32::from_le_bytes(pow_bytes.try_into().unwrap()) >= F::ORDER_U32 {
@@ -702,7 +707,11 @@ pub fn verify(bytes: &[u8], pv: &[F], prog: &Program) -> Result<(), String> {
             let leaf: Vec<u8> = evals.iter().flat_map(ef_bytes).collect();
             fri_leaves[r].push((i, keccak(&leaf)));
         }
-        if folded != final_poly {
+        // final polynomial at x = gen(lf)^rev(i, lf), lf = log_blowup + LOG_FINAL (Plonky3: unshifted domain)
+        let lf = LOG_BLOWUP + LOG_FINAL;
+        let xf = F::two_adic_generator(lf).exp_u64(reverse_bits(i, lf) as u64);
+        let fe = final_poly.iter().rev().fold(EF::ZERO, |acc, &c| acc * xf + c);
+        if folded != fe {
             return Err("fri final mismatch".into());
         }
     }
