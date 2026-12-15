@@ -1,0 +1,32 @@
+{
+  "pools": {
+    "sol": "0xdB3F4Ecb0298238a19eC5AFD087C6d9dF8041919",
+    "sty": "0x841118047F42754332d0Ad4db8a2893761dD7F5d"
+  },
+  "hasher": "0xA39FFA43ebA037D67a0f4fe91956038ABA0CA386",
+  "relayer": "0x3f1Eae7D46d88F08fc2F8ed27FCb2AB183EB2d0E",
+  "sol": {
+    "batch1": {
+      "tx": "0x24d1b7bb56cdaade4ac1da338a46998e18f330162bbe78beb9929f295856b2bd",
+      "gasUsed": "14656816",
+      "calldataBytes": 87396
+    },
+    "batch2": {
+      "tx": "0x3afb561751347d000a690c51271dca72bc26229ecc5b3177fac1bd08515c49db",
+      "gasUsed": "15747581",
+      "calldataBytes": 89668
+    }
+  },
+  "sty": {
+    "batch1": {
+      "tx": "0x9f3f68a130b9c0a9a48dfeb3f5cb953d78d0c1d5f682e77f6717d7cfacb5a276",
+      "gasUsed": "5342412",
+      "calldataBytes": 85796
+    },
+    "batch2": {
+      "tx": "0x2b70391e489af4c25c52e4615291dbbf075b83bd511d6f702d47f7850f8b357c",
+      "gasUsed": "6479881",
+      "calldataBytes": 91748
+    }
+  }
+}
