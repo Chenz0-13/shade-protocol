@@ -1,8 +1,7 @@
 import { randomNonZeroField } from "../crypto/field.js";
 import type { PublicIdentity } from "../crypto/keys.js";
-import { noteAad, sealForPublicKey, serializeSealed } from "../crypto/encryption.js";
 import { noteCommitment } from "../crypto/note.js";
-import { deriveStealthAddress } from "../crypto/stealth.js";
+import { sealNoteForRecipient, type NoteFormat } from "../notes/outgoing.js";
 import { encodeNotePlaintext } from "./plaintext.js";
 import type { OpenOrder } from "./order.js";
 
@@ -18,6 +17,7 @@ export interface OutputNote {
   commitment: bigint;
   encryptedValue: Buffer;
   stealthAddress: string;
+  format: NoteFormat;
   assetId: bigint;
   value: bigint;
   blinding: bigint;
@@ -75,7 +75,6 @@ export function createOutputNote(params: {
     assetId: params.assetId,
     chainHome: params.chainHome,
   });
-  const stealth = deriveStealthAddress(params.recipient.spendPublicKey, params.recipient.viewPublicKey);
   const plaintext = encodeNotePlaintext({
     value: params.value,
     blinding,
@@ -83,16 +82,13 @@ export function createOutputNote(params: {
     assetId: params.assetId,
     memo: params.memo,
   });
-  const encryptedValue = serializeSealed(
-    sealForPublicKey(params.recipient.viewPublicKey, plaintext, noteAad(commitment), undefined, {
-      secretKey: stealth.ephemeralSecretKey,
-      publicKey: stealth.ephemeralPublicKey,
-    }),
-  );
+  // Same delivery as buildOutgoingNote: format 3 when the recipient has a PQ viewing key.
+  const sealed = sealNoteForRecipient(params.recipient, plaintext, commitment);
   return {
     commitment,
-    encryptedValue,
-    stealthAddress: Buffer.from(stealth.stealthPublicKey).toString("hex"),
+    encryptedValue: sealed.encryptedValue,
+    stealthAddress: sealed.stealthAddress,
+    format: sealed.format,
     assetId: params.assetId,
     value: params.value,
     blinding,

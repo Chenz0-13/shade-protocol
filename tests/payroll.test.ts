@@ -19,12 +19,22 @@ describe("private payroll", () => {
     expect(batch.total).toBe(100n);
     expect(readNote(alice, batch.notes[0]!).value).toBe(30n);
     expect(readNote(bob, batch.notes[1]!).memo).toBe("second");
+    // New identities carry a PQ viewing key, so payroll notes use format 3: a detection tag, no curve point.
+    expect(batch.notes[0]!.format).toBe(3);
+    expect(batch.notes[0]!.stealthAddress).toHaveLength(32);
+    expect(() => readNote(bob, batch.notes[0]!)).toThrow();
+    // An older identity without a PQ key still gets a format 1 stealth note the recipient recognizes.
+    const { pqViewPublicKey: _dropped, ...legacyAlice } = publicIdentity(alice);
+    expect(_dropped).toBeDefined();
+    const legacy = buildPayrollBatch({ assetId: 1n, chainHome: 46630n, lines: [{ recipient: legacyAlice, value: 30n }] });
+    expect(legacy.notes[0]!.format).toBe(1);
+    expect(readNote(alice, legacy.notes[0]!).value).toBe(30n);
     expect(
       recognizeStealthAddress(
         alice.viewPrivateKey,
         alice.spendPublicKey,
-        batch.notes[0]!.ephemeralPublicKey,
-        Buffer.from(batch.notes[0]!.stealthAddress, "hex"),
+        legacy.notes[0]!.ephemeralPublicKey,
+        Buffer.from(legacy.notes[0]!.stealthAddress, "hex"),
       ),
     ).toBe(true);
     const otherChain = buildPayrollBatch({
