@@ -16,7 +16,7 @@ const OUT = REPO + "/contracts/evm/out";
 // (only the steps listed in SHARE_KEYS are copied, so a fresh pool can share an already deployed verifier and hasher).
 const OUTF = process.env.DEPLOY_OUT || "/workspace/shader-pq/p3/results/s5-pool-v2-deploy.json";
 const SHARE_KEYS = (process.env.SHARE_KEYS || "programData,tablesData,verifier,p2code,hasher").split(",");
-const provider = new ethers.JsonRpcProvider(RPC, 46630, { staticNetwork: true });
+const provider = new ethers.JsonRpcProvider(RPC, 46630, { staticNetwork: true, batchMaxCount: 1 });
 const wallet = new ethers.Wallet(JSON.parse(readFileSync("/workspace/shader-testnet-wallets/evm.json", "utf8")).privateKey, provider);
 const out = existsSync(OUTF) ? JSON.parse(readFileSync(OUTF, "utf8")) : {};
 const save = () => writeFileSync(OUTF, JSON.stringify(out, null, 2));
