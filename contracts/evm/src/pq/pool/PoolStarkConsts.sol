@@ -19,7 +19,7 @@ library PoolStarkConsts {
     uint256 internal constant PROGRAM_LEN = 17295;
     uint256 internal constant TABLES_LEN = 15151;
     bytes32 internal constant PROGRAM_CODEHASH = 0xa9810925844c04a04ce7cd556309cd238ccce0f0b8a96467f4efc1e069a578ed;
-    bytes32 internal constant TABLES_CODEHASH = 0x864f92587f11b8e64105f137f3668139b5f30f7954d8066c87dbc3464839fdb0;
+    bytes32 internal constant TABLES_CODEHASH = 0x22dbe55581661ce9006791f03e32a9915bb5430658b1fa59fb1b5b8669f289c5;
 
     /// (sep0 offset, sep0 length, sep_pcs offset, length, sep_fri offset, length) inside the tables blob.
     function seps(uint256 logN) internal pure returns (uint256, uint256, uint256, uint256, uint256, uint256) {

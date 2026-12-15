@@ -11,7 +11,7 @@ interface IPoolProofVerifier {
 
 /// @title PoolStarkVerifier
 /// @notice On-chain verifier for the pool-v2 batch circuit: a Plonky3 uni-STARK over KoalaBear with the quintic
-/// extension X^5 + X^2 - 1, FRI over Keccak-256 Merkle trees (blowup 64, 28 queries, 20-bit query grinding,
+/// extension X^5 + X^2 - 1, FRI over Keccak-256 Merkle trees (blowup 128, 22 queries, 28-bit query grinding,
 /// arity-8 folding down to a 64-coefficient final polynomial) and a Keccak-256 Fiat-Shamir transcript that reproduces Plonky3's byte for byte.
 /// The AIR constraints are evaluated at the out-of-domain point by interpreting a generated register program;
 /// the program, the periodic selector table, constants and transcript separators live in two data contracts
@@ -587,13 +587,13 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                 mstore(32, b)
                 h := keccak256(0, 64)
             }
-            // leaves: 28 (index, digest) pairs at L; siblings at calldata sOff (count at sOff, u16 BE)
+            // leaves: 22 (index, digest) pairs at L; siblings at calldata sOff (count at sOff, u16 BE)
             function merkle(L, depth, sOff, root) -> next {
                 let cnt := shr(240, calldataload(sOff))
                 let sp := add(sOff, 2)
                 next := add(sp, shl(5, cnt))
                 // insertion sort by index
-                for { let i := 1 } lt(i, 28) { i := add(i, 1) } {
+                for { let i := 1 } lt(i, 22) { i := add(i, 1) } {
                     let ki := mload(add(L, shl(6, i)))
                     let hi := mload(add(L, add(shl(6, i), 32)))
                     let j := i
@@ -609,7 +609,7 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                 }
                 // dedup (equal indices must carry equal digests)
                 let n := 1
-                for { let i := 1 } lt(i, 28) { i := add(i, 1) } {
+                for { let i := 1 } lt(i, 22) { i := add(i, 1) } {
                     let pi := add(L, shl(6, i))
                     let pl := add(L, shl(6, sub(n, 1)))
                     switch eq(mload(pi), mload(pl))
@@ -663,7 +663,7 @@ contract PoolStarkVerifier is IPoolProofVerifier {
             let pOff := proof.offset
             let logN := byte(0, calldataload(pOff))
             if or(lt(logN, 10), gt(logN, 15)) { fail(2) }
-            let logH := add(logN, 6)
+            let logH := add(logN, 7)
             let rounds := div(sub(logN, 4), 3) // ceil((logN - 6) / 3): fold down to the 64-coefficient final poly
             mstore(M(0), logN)
             mstore(M(1), logH)
@@ -681,9 +681,9 @@ contract PoolStarkVerifier is IPoolProofVerifier {
             mstore(M(6), open)
             mstore(M(10), qdata)
             mstore(M(11), qs)
-            mstore(M(12), add(qdata, mul(28, qs)))
+            mstore(M(12), add(qdata, mul(22, qs)))
             mstore(M(13), add(pOff, proof.length))
-            if gt(add(qdata, mul(28, qs)), add(pOff, proof.length)) { fail(3) }
+            if gt(add(qdata, mul(22, qs)), add(pOff, proof.length)) { fail(3) }
 
             // ------------------------------------------------------------ transcript
             mstore(M(3), 0)
@@ -710,8 +710,8 @@ contract PoolStarkVerifier is IPoolProofVerifier {
             pop(tbyte())
             if iszero(lt(cdw(powOff), P())) { fail(5) }
             tobscd(powOff, 4)
-            if and(tu32(), 0xfffff) { fail(6) }
-            for { let q := 0 } lt(q, 28) { q := add(q, 1) } {
+            if and(tu32(), 0xfffffff) { fail(6) }
+            for { let q := 0 } lt(q, 22) { q := add(q, 1) } {
                 mstore(add(IDX(), shl(5, q)), and(tu32(), sub(shl(logH, 1), 1)))
             }
 
@@ -853,15 +853,15 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                     }
                 }
                 let gh := gen(logH)
-                for { let q := 0 } lt(q, 28) { q := add(q, 1) } {
+                for { let q := 0 } lt(q, 22) { q := add(q, 1) } {
                     let x := mulmod(3, bexp(gh, revb(mload(add(IDX(), shl(5, q))), logH)), P())
                     mstore(add(QX(), shl(5, q)), x)
                     esubb(SLOT(16), SLOT(1), x)
                     esubb(SLOT(17), SLOT(3), x)
                     emul(add(QD(), mul(160, q)), SLOT(16), SLOT(17))
                 }
-                ebatchinv(QD(), 28, QSCR())
-                for { let q := 0 } lt(q, 28) { q := add(q, 1) } {
+                ebatchinv(QD(), 22, QSCR())
+                for { let q := 0 } lt(q, 22) { q := add(q, 1) } {
                     let idx := mload(add(IDX(), shl(5, q)))
                     let x := mload(add(QX(), shl(5, q)))
                     let row := add(qdata, mul(q, qs))
@@ -923,7 +923,7 @@ contract PoolStarkVerifier is IPoolProofVerifier {
                         foldrow(i, lh, la, SLOT(add(36, r)), add(ftb, mul(1408, r)))
                     }
                     // final polynomial at x = gen(12)^rev(i, 12) (log_blowup 6 + log_final 6, unshifted domain)
-                    finaleval(fpk, bexp(gen(12), revb(i, 12)), SLOT(4))
+                    finaleval(fpk, bexp(gen(13), revb(i, 13)), SLOT(4))
                     if iszero(eeq(SLOT(32), SLOT(4))) { fail(9) }
                 }
                 // Merkle multiproofs: trace, quotient, then every FRI round

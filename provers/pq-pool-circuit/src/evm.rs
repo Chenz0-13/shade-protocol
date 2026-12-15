@@ -18,15 +18,15 @@ use p3_symmetric::CryptographicHasher;
 use crate::config::{EF, Proof};
 use crate::*;
 
-pub const LOG_BLOWUP: usize = 6;
-pub const NUM_QUERIES: usize = 28;
-pub const QUERY_POW_BITS: usize = 20;
+pub const LOG_BLOWUP: usize = 7;
+pub const NUM_QUERIES: usize = 22;
+pub const QUERY_POW_BITS: usize = 28;
 pub const NUM_CHUNKS: usize = 2;
 pub const OPEN_EXT: usize = 2 * WIDTH + NUM_CHUNKS * 5;
 pub const OPEN_BYTES: usize = OPEN_EXT * 20;
 pub const MIN_LOG_N: usize = 10;
 pub const MAX_LOG_N: usize = 15;
-pub const PARAMS: config::Params = config::Params { log_blowup: 6, queries: 28, pow: 20, arity: 3, cap: 0, final_poly: LOG_FINAL };
+pub const PARAMS: config::Params = config::Params { log_blowup: LOG_BLOWUP, queries: NUM_QUERIES, pow: QUERY_POW_BITS, arity: 3, cap: 0, final_poly: LOG_FINAL };
 /// Final FRI polynomial: 2^LOG_FINAL coefficients (two fewer arity-8 rounds than folding to a constant).
 pub const LOG_FINAL: usize = 6;
 

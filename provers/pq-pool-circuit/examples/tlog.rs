@@ -16,6 +16,8 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 
 static LOG: Mutex<Vec<(Vec<u8>, [u8; 32])>> = Mutex::new(Vec::new());
+// Only the verifier's transcript is recorded; the prover's (including query grinding, 2^pow hashes) is not.
+static RECORD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone)]
 struct LogKeccak;
@@ -23,7 +25,9 @@ impl CryptographicHasher<u8, [u8; 32]> for LogKeccak {
     fn hash_iter<I: IntoIterator<Item = u8>>(&self, input: I) -> [u8; 32] {
         let v: Vec<u8> = input.into_iter().collect();
         let out = Keccak256Hash.hash_slice(&v);
-        LOG.lock().unwrap().push((v, out));
+        if RECORD.load(std::sync::atomic::Ordering::Relaxed) {
+            LOG.lock().unwrap().push((v, out));
+        }
         out
     }
 }
@@ -65,6 +69,7 @@ fn main() {
     let air = PoolAir::default();
     let proof = p3_uni_stark::prove(&cfg, &air, b.trace, &b.public_values).unwrap();
     LOG.lock().unwrap().clear();
+    RECORD.store(true, std::sync::atomic::Ordering::Relaxed);
     p3_uni_stark::verify(&cfg, &air, &proof, &b.public_values).unwrap();
     let log = LOG.lock().unwrap();
     let mut j = String::from("{\"hashes\":[");
