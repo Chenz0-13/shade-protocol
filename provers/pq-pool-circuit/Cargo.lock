@@ -508,6 +508,7 @@ dependencies = [
  "p3-util",
  "postcard",
  "rand",
+ "serde",
 ]
 
 [[package]]

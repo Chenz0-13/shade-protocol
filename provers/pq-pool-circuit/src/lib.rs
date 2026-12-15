@@ -1,18 +1,18 @@
 #![allow(deprecated, reason = "p3-poseidon2-air is deprecated upstream but is the Poseidon2 AIR at the pinned commit")]
 //! Batched pool-v2 statement as one Plonky3 AIR. See docs/pq-pool-v2-circuit.md for the full specification.
 //!
-//! One block of BLOCK = 512 rows per batch item (withdrawal, deposit or padding); every row is one Poseidon2
-//! (KoalaBear, width 16, standard constants) permutation plus 42 auxiliary columns. Periodic columns (period
+//! One block of BLOCK = 1024 rows per batch item (withdrawal, deposit or padding); every row is one Poseidon2
+//! (KoalaBear, width 16, standard constants) permutation plus 54 auxiliary columns. Periodic columns (period
 //! BLOCK) select which wiring constraints apply on each row.
 //!
 //! Per item the AIR proves:
-//! - one-time spend authorization: a Lamport signature (124 bits) under the note's auth key on
-//!   msg = P(TAG_MSG, ext[4], cm_out[8])[0..4], so whoever proves the batch cannot redirect funds or change;
+//! - one-time spend authorization: a Lamport signature (248 bits) under the note's auth key on
+//!   msg = P(TAG_MSG, C(ext[8], cm_out[8]))[0..8], so whoever proves the batch cannot redirect funds or change;
 //! - key derivation: (npk, nf) = P(TAG_KEY, nk[8]); own = C(npk, auth_pk); cm_in = P(TAG_CM, v_in, rho[4], own[8]);
 //! - Merkle membership of cm_in in the batch's old root (depth 20; withdrawals only);
 //! - cm_out = P(TAG_CM, v_out, rho_out[4], own_out[8]);
 //! - balance: withdrawal v_in = v_out + amount, deposit v_out = amount; all three values < 2^28 (range checked);
-//! - record r = P(TAG_REC, flag, amount, C(nf[4] || ext[4], cm_out)), chain' = C(chain, r);
+//! - record r = P(TAG_REC, flag, amount, nf[4], C(ext[8], cm_out[8])), chain' = C(chain, r);
 //! - append cm_out at leaf position leaf_start + j: old path from the empty leaf must give the current root,
 //!   the new path gives the next root; positions increase by one per block.
 //! Public values: old_root[8], new_root[8], leaf_start, chain_final[8].
@@ -34,15 +34,16 @@ use p3_uni_stark::SubAirBuilder;
 use rand::{Rng, RngExt};
 
 pub mod config;
+pub mod evm;
 
 pub type F = KoalaBear;
 pub type Digest = [F; 8];
 
 pub const DEPTH: usize = 20;
-pub const BLOCK: usize = 512;
-pub const LIMBS: usize = 4;
+pub const BLOCK: usize = 1024;
+pub const LIMBS: usize = 8;
 pub const LIMB_BITS: usize = 31;
-pub const MSG_BITS: usize = LIMBS * LIMB_BITS; // 124
+pub const MSG_BITS: usize = LIMBS * LIMB_BITS; // 248
 pub const VALUE_BITS: usize = 28;
 pub const MAX_VALUE: u32 = (1 << VALUE_BITS) - 1;
 
@@ -53,17 +54,17 @@ pub const TAG_MSG: u32 = 4;
 pub const TAG_LH: u32 = 5;
 
 // Row offsets inside a block.
-pub const R_KEY: usize = 3 * MSG_BITS; // 372
+pub const R_KEY: usize = 3 * MSG_BITS; // 744
 pub const R_OWN: usize = R_KEY + 1;
 pub const R_CMIN: usize = R_KEY + 2;
 pub const R_MEM: usize = R_KEY + 3; // 20 rows
-pub const R_CMOUT: usize = R_MEM + DEPTH; // 395
+pub const R_CMOUT: usize = R_MEM + DEPTH; // 767
 pub const R_REC1: usize = R_CMOUT + 1;
-pub const R_REC2: usize = R_CMOUT + 2;
-pub const R_CHAIN: usize = R_CMOUT + 3;
-pub const R_MSG: usize = R_CMOUT + 4; // 399
-pub const R_INS: usize = R_MSG + 1; // 40 rows: O_l at R_INS + 2l, N_l at R_INS + 2l + 1
-pub const R_RANGE: usize = R_INS + 2 * DEPTH; // 440, 3 segments of 7 rows
+pub const R_MSG: usize = R_CMOUT + 2;
+pub const R_REC2: usize = R_CMOUT + 3;
+pub const R_CHAIN: usize = R_CMOUT + 4; // 771
+pub const R_INS: usize = R_CHAIN + 1; // 40 rows: O_l at R_INS + 2l, N_l at R_INS + 2l + 1
+pub const R_RANGE: usize = R_INS + 2 * DEPTH; // 812, 3 segments of 7 rows
 pub const RANGE_ROWS: usize = VALUE_BITS / 4;
 const _: () = assert!(R_RANGE + 3 * RANGE_ROWS <= BLOCK);
 
@@ -85,12 +86,13 @@ pub const C_FLAG: usize = P2W + 6;
 pub const C_VIN: usize = P2W + 7;
 pub const C_VOUT: usize = P2W + 8;
 pub const C_AMT: usize = P2W + 9;
-pub const C_EXT: usize = P2W + 10; // 4
-pub const C_MSG: usize = P2W + 14; // 4
-pub const C_HOLD: usize = P2W + 18; // 8
-pub const C_ROOT: usize = P2W + 26; // 8
-pub const C_CHAIN: usize = P2W + 34; // 8
-pub const WIDTH: usize = P2W + 42;
+pub const C_EXT: usize = P2W + 10; // 8
+pub const C_MSG: usize = P2W + 18; // 8
+pub const C_HOLD: usize = P2W + 26; // 8
+pub const C_ROOT: usize = P2W + 34; // 8
+pub const C_CHAIN: usize = P2W + 42; // 8
+pub const C_NF: usize = P2W + 50; // 4
+pub const WIDTH: usize = P2W + 54;
 
 // Public values.
 pub const PV_OLD_ROOT: usize = 0;
@@ -113,6 +115,10 @@ pub enum Sel {
     Lend1,
     Lend2,
     Lend3,
+    Lend4,
+    Lend5,
+    Lend6,
+    Lend7,
     Ah,
     Acc,
     Hc,
@@ -152,7 +158,7 @@ pub fn periodic_table() -> Vec<Vec<F>> {
         set(if i % LIMB_BITS == 0 { Sel::Hlf } else { Sel::Hlr }, h);
         set(Sel::La, l);
         if i % LIMB_BITS == LIMB_BITS - 1 {
-            set([Sel::Lend0, Sel::Lend1, Sel::Lend2, Sel::Lend3][i / LIMB_BITS], l);
+            set([Sel::Lend0, Sel::Lend1, Sel::Lend2, Sel::Lend3, Sel::Lend4, Sel::Lend5, Sel::Lend6, Sel::Lend7][i / LIMB_BITS], l);
         }
         set(Sel::Ah, a);
         set(Sel::Acc, l);
@@ -310,7 +316,7 @@ impl<AB: AirBuilder<F = F>> Air<AB> for PoolAir {
             b.when(s(Sel::Ah)).assert_eq(n[C_HOLD + i].clone(), o(&l, i));
             b.when(s(Sel::Hc)).assert_eq(n[C_HOLD + i].clone(), l[C_HOLD + i].clone());
         }
-        for (j, sel) in [Sel::Lend0, Sel::Lend1, Sel::Lend2, Sel::Lend3].into_iter().enumerate() {
+        for (j, sel) in [Sel::Lend0, Sel::Lend1, Sel::Lend2, Sel::Lend3, Sel::Lend4, Sel::Lend5, Sel::Lend6, Sel::Lend7].into_iter().enumerate() {
             b.when(s(sel)).assert_eq(l[C_ACC].clone(), l[C_MSG + j].clone());
         }
         b.when(s(Sel::Acc)).assert_eq(n[C_ACC].clone(), l[C_ACC].clone());
@@ -324,6 +330,9 @@ impl<AB: AirBuilder<F = F>> Air<AB> for PoolAir {
             b.when(s(Sel::Key)).assert_eq(n[cin(i)].clone(), o(&l, i));
             b.when(s(Sel::Key)).assert_eq(n[cin(8 + i)].clone(), l[C_HOLD + i].clone());
             b.when(s(Sel::Key)).assert_eq(n[C_HOLD + i].clone(), o(&l, 8 + i));
+            if i < 4 {
+                b.when(s(Sel::Key)).assert_eq(l[C_NF + i].clone(), o(&l, 8 + i));
+            }
             // OWN -> CM_IN: own goes into the note commitment.
             b.when(s(Sel::Oc)).assert_eq(n[cin(6 + i)].clone(), o(&l, i));
         }
@@ -339,25 +348,32 @@ impl<AB: AirBuilder<F = F>> Air<AB> for PoolAir {
             b.when(s(Sel::Root) * (one.clone() - flag.clone()))
                 .assert_eq(o(&l, i), pv[PV_OLD_ROOT + i].clone());
         }
-        // CM_OUT -> REC1: C(nf[4] || ext[4], cm_out); hold := cm_out.
-        for i in 0..4 {
-            b.when(s(Sel::Cmout)).assert_eq(n[cin(i)].clone(), l[C_HOLD + i].clone());
-            b.when(s(Sel::Cmout)).assert_eq(n[cin(4 + i)].clone(), l[C_EXT + i].clone());
-        }
+        // CM_OUT -> REC1: rec1 = C(ext[8], cm_out[8]); hold := cm_out.
         for i in 0..8 {
+            b.when(s(Sel::Cmout)).assert_eq(n[cin(i)].clone(), l[C_EXT + i].clone());
             b.when(s(Sel::Cmout)).assert_eq(n[cin(8 + i)].clone(), o(&l, i));
             b.when(s(Sel::Cmout)).assert_eq(n[C_HOLD + i].clone(), o(&l, i));
         }
-        // REC1 -> REC2: P(TAG_REC, flag, amount, rec1[8], 0..).
-        b.when(s(Sel::R2)).assert_eq(n[cin(0)].clone(), k(TAG_REC));
-        b.when(s(Sel::R2)).assert_eq(n[cin(1)].clone(), flag.clone());
-        b.when(s(Sel::R2)).assert_eq(n[cin(2)].clone(), l[C_AMT].clone());
+        // REC1 -> MSG: P(TAG_MSG, rec1[8], 0..).
+        b.when(s(Sel::R2)).assert_eq(n[cin(0)].clone(), k(TAG_MSG));
         for i in 0..8 {
-            b.when(s(Sel::R2)).assert_eq(n[cin(3 + i)].clone(), o(&l, i));
+            b.when(s(Sel::R2)).assert_eq(n[cin(1 + i)].clone(), o(&l, i));
         }
-        for i in 11..16 {
+        for i in 9..16 {
             b.when(s(Sel::R2)).assert_zero(n[cin(i)].clone());
         }
+        // MSG row: msg = out[0..8]; MSG -> REC2: P(TAG_REC, flag, amount, nf[4], rec1[8], 0).
+        b.when(s(Sel::Msg)).assert_eq(n[cin(0)].clone(), k(TAG_REC));
+        b.when(s(Sel::Msg)).assert_eq(n[cin(1)].clone(), flag.clone());
+        b.when(s(Sel::Msg)).assert_eq(n[cin(2)].clone(), l[C_AMT].clone());
+        for i in 0..4 {
+            b.when(s(Sel::Msg)).assert_eq(n[cin(3 + i)].clone(), l[C_NF + i].clone());
+        }
+        for i in 0..8 {
+            b.when(s(Sel::Msg)).assert_eq(o(&l, i), l[C_MSG + i].clone());
+            b.when(s(Sel::Msg)).assert_eq(n[cin(7 + i)].clone(), l[cin(1 + i)].clone());
+        }
+        b.when(s(Sel::Msg)).assert_zero(n[cin(15)].clone());
         // REC2 -> CHAIN: C(chain, r); CHAIN row updates the chain carry.
         for i in 0..8 {
             b.when(s(Sel::Ch)).assert_eq(n[cin(i)].clone(), l[C_CHAIN + i].clone());
@@ -366,19 +382,6 @@ impl<AB: AirBuilder<F = F>> Air<AB> for PoolAir {
             b.when(tr.clone() * (one.clone() - s(Sel::Chu)))
                 .assert_eq(n[C_CHAIN + i].clone(), l[C_CHAIN + i].clone());
         }
-        // MSG row: msg = P(TAG_MSG, ext[4], cm_out[8])[0..4].
-        b.when(s(Sel::Msg)).assert_eq(l[cin(0)].clone(), k(TAG_MSG));
-        for i in 0..4 {
-            b.when(s(Sel::Msg)).assert_eq(l[cin(1 + i)].clone(), l[C_EXT + i].clone());
-            b.when(s(Sel::Msg)).assert_eq(o(&l, i), l[C_MSG + i].clone());
-        }
-        for i in 0..8 {
-            b.when(s(Sel::Msg)).assert_eq(l[cin(5 + i)].clone(), l[C_HOLD + i].clone());
-        }
-        for i in 13..16 {
-            b.when(s(Sel::Msg)).assert_zero(l[cin(i)].clone());
-        }
-
         // Insertion: O chain (empty leaf -> current root) and N chain (cm_out -> next root), interleaved.
         for i in 0..8 {
             b.when(s(Sel::O0)).assert_zero(
@@ -413,7 +416,7 @@ impl<AB: AirBuilder<F = F>> Air<AB> for PoolAir {
         b.when(s(Sel::Re2)).assert_eq(l[C_ACC].clone(), l[C_AMT].clone());
 
         // Block constants, positions, boundaries.
-        for c in [C_FLAG, C_VIN, C_VOUT, C_AMT, C_POS].into_iter().chain(C_EXT..C_EXT + 4).chain(C_MSG..C_MSG + 4) {
+        for c in [C_FLAG, C_VIN, C_VOUT, C_AMT, C_POS].into_iter().chain(C_EXT..C_EXT + 8).chain(C_MSG..C_MSG + 8).chain(C_NF..C_NF + 4) {
             b.when(s(Sel::Inb)).assert_eq(n[c].clone(), l[c].clone());
         }
         b.when(tr * s(Sel::End)).assert_eq(n[C_POS].clone(), l[C_POS].clone() + one);
@@ -534,15 +537,17 @@ impl SpendKey {
     }
 }
 
-pub fn msg_digest(h: &Hasher, ext: &[F; 4], cm_out: &Digest) -> [F; 4] {
+pub type Ext = [F; 8];
+
+pub fn msg_digest(h: &Hasher, ext: &Ext, cm_out: &Digest) -> [F; LIMBS] {
+    let rec1 = h.compress(ext, cm_out);
     let mut i = [F::ZERO; 16];
     i[0] = F::from_u32(TAG_MSG);
-    i[1..5].copy_from_slice(ext);
-    i[5..13].copy_from_slice(cm_out);
-    h.perm(i)[..4].try_into().unwrap()
+    i[1..9].copy_from_slice(&rec1);
+    first8(&h.perm(i))
 }
 
-pub fn msg_bits(msg: &[F; 4]) -> Vec<bool> {
+pub fn msg_bits(msg: &[F; LIMBS]) -> Vec<bool> {
     let mut v = Vec::with_capacity(MSG_BITS);
     for limb in msg {
         let x = limb.as_canonical_u32();
@@ -603,7 +608,7 @@ impl Tree {
 /// One batch item.
 #[derive(Clone)]
 pub enum Item {
-    Withdraw { key: SpendKey, note: Note, leaf_index: u64, out: Note, amount: u32, ext: [F; 4] },
+    Withdraw { key: SpendKey, note: Note, leaf_index: u64, out: Note, amount: u32, ext: Ext },
     Deposit { note: Note },
 }
 
@@ -619,20 +624,18 @@ pub struct Record {
     pub flag: u32,
     pub amount: u32,
     pub nf: [F; 4],
-    pub ext: [F; 4],
+    pub ext: Ext,
     pub cm_out: Digest,
 }
 
 pub fn record_digest(h: &Hasher, r: &Record) -> Digest {
-    let mut a = [F::ZERO; 8];
-    a[..4].copy_from_slice(&r.nf);
-    a[4..].copy_from_slice(&r.ext);
-    let rec1 = h.compress(&a, &r.cm_out);
+    let rec1 = h.compress(&r.ext, &r.cm_out);
     let mut i = [F::ZERO; 16];
     i[0] = F::from_u32(TAG_REC);
     i[1] = F::from_u32(r.flag);
     i[2] = F::from_u32(r.amount);
-    i[3..11].copy_from_slice(&rec1);
+    i[3..7].copy_from_slice(&r.nf);
+    i[7..15].copy_from_slice(&rec1);
     first8(&h.perm(i))
 }
 
@@ -690,7 +693,7 @@ pub fn build_batch<R: Rng>(tree: &mut Tree, items: &[Item], rng: &mut R) -> Batc
             Item::Deposit { note } => {
                 let key = SpendKey::random(rng);
                 let own = key.own(&h);
-                (1u32, key, Note { value: 0, rho: [F::ZERO; 4], own }, 0, note.clone(), note.value, [F::ZERO; 4])
+                (1u32, key, Note { value: 0, rho: [F::ZERO; 4], own }, 0, note.clone(), note.value, [F::ZERO; 8])
             }
         };
         let blk = &mut values[j * BLOCK * WIDTH..(j + 1) * BLOCK * WIDTH];
@@ -714,8 +717,9 @@ pub fn build_batch<R: Rng>(tree: &mut Tree, items: &[Item], rng: &mut R) -> Batc
             x[C_VIN] = F::from_u32(note_in.value);
             x[C_VOUT] = F::from_u32(note_out.value);
             x[C_AMT] = F::from_u32(amount);
-            x[C_EXT..C_EXT + 4].copy_from_slice(&ext);
-            x[C_MSG..C_MSG + 4].copy_from_slice(&msg);
+            x[C_EXT..C_EXT + 8].copy_from_slice(&ext);
+            x[C_MSG..C_MSG + 8].copy_from_slice(&msg);
+            x[C_NF..C_NF + 4].copy_from_slice(&nf);
             let rt = if r <= R_INS + 2 * DEPTH - 1 { root_before } else { root_after };
             x[C_ROOT..C_ROOT + 8].copy_from_slice(&rt);
             let ch = if r <= R_CHAIN { chain } else { chain_next };
@@ -779,30 +783,30 @@ pub fn build_batch<R: Rng>(tree: &mut Tree, items: &[Item], rng: &mut R) -> Batc
             set(blk, R_MEM + lvl, C_BIT, F::from_bool(bit));
             cur = first8(&put(blk, R_MEM + lvl, place(bit, &cur, &mem_paths[j][lvl])));
         }
-        // CM_OUT, REC1, REC2, CHAIN, MSG.
+        // CM_OUT, REC1, MSG, REC2, CHAIN.
         let co = first8(&put(blk, R_CMOUT, cm_input(&note_out)));
         debug_assert_eq!(co, cm_out);
         let mut r1 = [F::ZERO; 16];
-        r1[..4].copy_from_slice(&nf);
-        r1[4..8].copy_from_slice(&ext);
+        r1[..8].copy_from_slice(&ext);
         r1[8..].copy_from_slice(&cm_out);
         let rec1 = first8(&put(blk, R_REC1, r1));
+        let mut mi = [F::ZERO; 16];
+        mi[0] = F::from_u32(TAG_MSG);
+        mi[1..9].copy_from_slice(&rec1);
+        let m = put(blk, R_MSG, mi);
+        debug_assert_eq!(first8(&m), msg);
         let mut r2 = [F::ZERO; 16];
         r2[0] = F::from_u32(TAG_REC);
         r2[1] = F::from_u32(flag);
         r2[2] = F::from_u32(amount);
-        r2[3..11].copy_from_slice(&rec1);
+        r2[3..7].copy_from_slice(&nf);
+        r2[7..15].copy_from_slice(&rec1);
         let rd = first8(&put(blk, R_REC2, r2));
         let mut c = [F::ZERO; 16];
         c[..8].copy_from_slice(&chain);
         c[8..].copy_from_slice(&rd);
         let cn = first8(&put(blk, R_CHAIN, c));
         debug_assert_eq!(cn, chain_next);
-        let mut mi = [F::ZERO; 16];
-        mi[0] = F::from_u32(TAG_MSG);
-        mi[1..5].copy_from_slice(&ext);
-        mi[5..13].copy_from_slice(&cm_out);
-        let _ = put(blk, R_MSG, mi);
         for r in R_REC1..=R_INS {
             set8(blk, r, C_HOLD, &cm_out);
         }

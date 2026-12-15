@@ -30,7 +30,7 @@ fn withdraw(key: &SpendKey, note: &Note, idx: u64, amount: u32, rng: &mut StdRng
     let h = Hasher::default();
     let change_key = SpendKey::random(rng);
     let out = Note { value: note.value - amount, rho: [F::from_u32(9); 4], own: change_key.own(&h) };
-    Item::Withdraw { key: key.clone(), note: note.clone(), leaf_index: idx, out, amount, ext: [F::from_u32(11), F::from_u32(22), F::from_u32(33), F::from_u32(44)] }
+    Item::Withdraw { key: key.clone(), note: note.clone(), leaf_index: idx, out, amount, ext: core::array::from_fn(|j| F::from_u32(11 * (j as u32 + 1))) }
 }
 
 fn failures(items: &[Item], tree: &mut Tree, rng: &mut StdRng, tweak: impl FnOnce(&mut Batch)) -> usize {
@@ -88,7 +88,7 @@ fn value_wraparound_is_rejected() {
     let p = F::ORDER_U32;
     let amount = p - 1; // v_out = v_in + 1 - p  ==  v_in + 1 (mod p)
     let out = Note { value: n.value + 1, rho: [F::ZERO; 4], own: SpendKey::random(&mut r).own(&h) };
-    let it = Item::Withdraw { key: k.clone(), note: n.clone(), leaf_index: *i, out, amount, ext: [F::ZERO; 4] };
+    let it = Item::Withdraw { key: k.clone(), note: n.clone(), leaf_index: *i, out, amount, ext: [F::ZERO; 8] };
     assert!(failures(&[it], &mut tree, &mut r, |_| {}) > 0);
 }
 
@@ -121,7 +121,8 @@ fn reusing_a_signature_for_other_ext_is_rejected() {
     let h = Hasher::default();
     let honest = withdraw(k, n, *i, 10, &mut r);
     let Item::Withdraw { out, ext, .. } = &honest else { unreachable!() };
-    let ext2 = [F::from_u32(5), ext[1], ext[2], ext[3]];
+    let mut ext2 = *ext;
+    ext2[7] = F::from_u32(5);
     let b1 = msg_bits(&msg_digest(&h, ext, &h.commit(out)));
     let b2 = msg_bits(&msg_digest(&h, &ext2, &h.commit(out)));
     let mut forged = k.clone();
@@ -178,7 +179,7 @@ fn tampered_trace_cells_are_rejected() {
     let (k, n, i) = &owned[0];
     let items = vec![withdraw(k, n, *i, 10, &mut r)];
     let b = build_batch(&mut tree, &items, &mut r);
-    for (row, col) in [(R_CHAIN, C_CHAIN), (R_INS + 5, C_HOLD + 2), (R_RANGE + 3, C_ACC), (100, C_BIT), (R_REC2, cin(2)), (511, C_POS)] {
+    for (row, col) in [(R_CHAIN, C_CHAIN), (R_INS + 5, C_HOLD + 2), (R_RANGE + 3, C_ACC), (100, C_BIT), (R_REC2, cin(2)), (511, C_POS), (R_MSG, C_NF + 1), (R_KEY + 3, C_EXT + 7), (R_REC2, cin(5))] {
         let mut t = b.trace.clone();
         t.values[row * WIDTH + col] += F::ONE;
         let rep = check_all_constraints(&PoolAir::default(), &t, &b.public_values, Some(1));
@@ -199,4 +200,99 @@ fn prove_and_verify_two_withdrawals() {
     let mut bad = b.public_values.clone();
     bad[PV_CHAIN] += F::ONE;
     assert!(p3_uni_stark::verify(&cfg, &air, &proof, &bad).is_err());
+}
+
+#[test]
+fn signed_message_is_248_bits_and_layout_fits() {
+    assert_eq!(MSG_BITS, 248);
+    assert!(R_RANGE + 3 * RANGE_ROWS <= BLOCK);
+    let h = Hasher::default();
+    let m = msg_digest(&h, &[F::ONE; 8], &[F::TWO; 8]);
+    assert_eq!(msg_bits(&m).len(), 248);
+}
+
+fn evm_fixture(n: usize) -> (Vec<u8>, Vec<F>) {
+    let mut r = rng();
+    let (mut tree, owned) = setup(n, &mut r);
+    let items: Vec<Item> = owned.iter().map(|(k, nn, i)| withdraw(k, nn, *i, 3, &mut r)).collect();
+    let b = build_batch(&mut tree, &items, &mut r);
+    let cfg = config::config(evm::PARAMS);
+    let proof = p3_uni_stark::prove(&cfg, &PoolAir::default(), b.trace, &b.public_values).unwrap();
+    (evm::encode(&proof), b.public_values)
+}
+
+#[test]
+fn evm_reference_verifier_accepts_real_proofs() {
+    let prog = evm::Program::compile();
+    eprintln!("program: {} ops, {} regs, {} consts, {} constraints", prog.code.len(), prog.n_regs, prog.consts.len(), prog.n_constraints);
+    for n in [1, 2] {
+        let (bytes, pv) = evm_fixture(n);
+        evm::verify(&bytes, &pv, &prog).unwrap();
+    }
+}
+
+#[test]
+fn evm_reference_verifier_rejects_tampering() {
+    let prog = evm::Program::compile();
+    let (bytes, pv) = evm_fixture(1);
+    let mut bad_pv = pv.clone();
+    bad_pv[PV_CHAIN + 2] += F::ONE;
+    assert!(evm::verify(&bytes, &bad_pv, &prog).is_err());
+    let open = 65;
+    let rows = 65 + evm::OPEN_BYTES + 32 * evm::schedule(10).len() + 24;
+    for off in [1, 40, open + 7, open + evm::OPEN_BYTES - 3, rows - 10, rows + 5, rows + 4 * WIDTH + 1, bytes.len() - 1, bytes.len() - 40] {
+        let mut b = bytes.clone();
+        b[off] ^= 1;
+        assert!(evm::verify(&b, &pv, &prog).is_err(), "offset {off}");
+    }
+    assert!(evm::verify(&bytes[..bytes.len() - 1], &pv, &prog).is_err());
+}
+
+#[test]
+fn evm_program_vanishes_on_trace_rows() {
+    let prog = evm::Program::compile();
+    let mut r = rng();
+    let (mut tree, owned) = setup(1, &mut r);
+    let items: Vec<Item> = owned.iter().map(|(k, nn, i)| withdraw(k, nn, *i, 3, &mut r)).collect();
+    let b = build_batch(&mut tree, &items, &mut r);
+    let table = periodic_table();
+    let h = b.trace.values.len() / WIDTH;
+    let alpha = config::EF::from(F::from_u32(7));
+    for row in [0usize, 1, 2, 3, 5, 300, R_KEY, R_MSG, R_INS + 3, R_RANGE + 2, 900] {
+        let lo: Vec<config::EF> = b.trace.values[row * WIDTH..(row + 1) * WIDTH].iter().map(|&x| config::EF::from(x)).collect();
+        let nr = (row + 1) % h;
+        let nx: Vec<config::EF> = b.trace.values[nr * WIDTH..(nr + 1) * WIDTH].iter().map(|&x| config::EF::from(x)).collect();
+        let per: Vec<config::EF> = table.iter().map(|c| config::EF::from(c[row % BLOCK])).collect();
+        let one = config::EF::ONE;
+        let z = config::EF::ZERO;
+        let sels = [if row == 0 { one } else { z }, if row == h - 1 { one } else { z }, if row == h - 1 { z } else { one }];
+        let v = prog.eval(&lo, &nx, &b.public_values, &per, sels, alpha);
+        assert_eq!(v, z, "row {row}");
+        for col in [1usize, 17, 50, 100, 140, 163, C_ACC, C_CHAIN + 3] {
+            let mut lo2 = lo.clone();
+            lo2[col] += one;
+            let v2 = prog.eval(&lo2, &nx, &b.public_values, &per, sels, alpha);
+            if col < P2W {
+                assert_ne!(v2, z, "row {row} col {col}");
+            }
+        }
+    }
+}
+
+#[test]
+fn poseidon2_internal_columns_are_constrained() {
+    let mut r = rng();
+    let (mut tree, owned) = setup(1, &mut r);
+    let items: Vec<Item> = owned.iter().map(|(k, nn, i)| withdraw(k, nn, *i, 3, &mut r)).collect();
+    let b = build_batch(&mut tree, &items, &mut r);
+    let mut bad = Vec::new();
+    for col in [16usize, 17, 40, 60, 80, 100, 120, 140, 150, 160, 163] {
+        let mut t = b.trace.clone();
+        t.values[5 * WIDTH + col] += F::ONE;
+        let rep = check_all_constraints(&PoolAir::default(), &t, &b.public_values, Some(1));
+        if rep.failures.is_empty() {
+            bad.push(col);
+        }
+    }
+    assert!(bad.is_empty(), "unconstrained poseidon2 columns: {bad:?}");
 }
