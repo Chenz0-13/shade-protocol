@@ -1,10 +1,15 @@
 import { ASSET_BASE, ASSET_QUOTE, MAX_VALUE, SIDE_BUY, SIDE_SELL } from "../constants.js";
 import { utf8 } from "../crypto/field.js";
-import { noteCommitment, noteNullifier, orderBinding, ownerAddress } from "../crypto/note.js";
+import { noteCommitment, orderBinding } from "../crypto/note.js";
 import { openWithSecretKey, parseSealed, sealForPublicKey, serializeSealed } from "../crypto/encryption.js";
 import type { PublicIdentity } from "../crypto/keys.js";
 import { assertValue } from "../crypto/field.js";
 
+/**
+ * What a trader seals to the operator: order terms plus the opening of the escrow note, so the operator can
+ * check the escrow commitment. It never contains the spending key (custody fix, plan WS4 prerequisite #10):
+ * the trader proves its own settlement spend after a match (see trader.ts), so the operator cannot move escrows.
+ */
 export interface OrderDraft {
   side: "buy" | "sell";
   amount: bigint;
@@ -15,7 +20,6 @@ export interface OrderDraft {
   rho: bigint;
   assetId: bigint;
   chainHome: bigint;
-  spendingKey: bigint;
   ownerPub: bigint;
   viewPublicKey: Uint8Array;
   spendPublicKey: Uint8Array;
@@ -24,15 +28,17 @@ export interface OrderDraft {
 export interface OpenOrder extends OrderDraft {
   id: string;
   commitment: bigint;
-  nullifier: bigint;
+  /** Unknown to the operator until the trader proves its settlement leg. */
+  nullifier: bigint | null;
   binding: bigint;
   leafIndex: number;
   identity: PublicIdentity;
 }
 
-const ORDER_AAD = utf8("shade.order.v1");
+const ORDER_AAD = utf8("shade.order.v2");
 
 export function sealOrder(operatorViewPublicKey: Uint8Array, draft: OrderDraft): Buffer {
+  if ("spendingKey" in draft) throw new Error("an order must not carry the spending key");
   const plaintext = utf8(
     JSON.stringify({
       amount: draft.amount.toString(),
@@ -45,7 +51,6 @@ export function sealOrder(operatorViewPublicKey: Uint8Array, draft: OrderDraft):
       rho: draft.rho.toString(),
       side: draft.side,
       spendPublicKey: Buffer.from(draft.spendPublicKey).toString("hex"),
-      spendingKey: draft.spendingKey.toString(),
       value: draft.value.toString(),
       viewPublicKey: Buffer.from(draft.viewPublicKey).toString("hex"),
     }),
@@ -55,7 +60,9 @@ export function sealOrder(operatorViewPublicKey: Uint8Array, draft: OrderDraft):
 
 export function openOrder(operatorViewPrivateKey: Uint8Array, sealed: Uint8Array): OrderDraft {
   const bytes = openWithSecretKey(operatorViewPrivateKey, parseSealed(sealed), ORDER_AAD);
-  const parsed = JSON.parse(Buffer.from(bytes).toString("utf8")) as {
+  const raw = JSON.parse(Buffer.from(bytes).toString("utf8")) as Record<string, unknown>;
+  if ("spendingKey" in raw) throw new Error("order carries a spending key; refusing it");
+  const parsed = raw as {
     amount: string;
     assetId: string;
     chainHome: string;
@@ -66,7 +73,6 @@ export function openOrder(operatorViewPrivateKey: Uint8Array, sealed: Uint8Array
     rho: string;
     side: string;
     spendPublicKey: string;
-    spendingKey: string;
     value: string;
     viewPublicKey: string;
   };
@@ -83,7 +89,6 @@ export function openOrder(operatorViewPrivateKey: Uint8Array, sealed: Uint8Array
     rho: BigInt(parsed.rho),
     assetId: BigInt(parsed.assetId),
     chainHome: BigInt(parsed.chainHome),
-    spendingKey: BigInt(parsed.spendingKey),
     ownerPub: BigInt(parsed.ownerPub),
     viewPublicKey: Buffer.from(parsed.viewPublicKey, "hex"),
     spendPublicKey: Buffer.from(parsed.spendPublicKey, "hex"),
@@ -109,9 +114,8 @@ export function checkedOrder(draft: OrderDraft, leafIndex: number): OpenOrder {
   } else if (draft.assetId !== ASSET_QUOTE || draft.value !== quoteEscrow) {
     throw new Error("buy order must escrow amount * max price of the quote asset");
   }
-  if (ownerAddress(draft.spendingKey) !== draft.ownerPub) {
-    throw new Error("owner public key does not match the spending key");
-  }
+  // Ownership is proven later by the trader's settlement proof (the operator has no spending key to check).
+  // A third party who learns an opening can only reserve the order until its leg times out; it cannot spend.
   const commitment = noteCommitment({
     value: draft.value,
     blinding: draft.blinding,
@@ -120,7 +124,6 @@ export function checkedOrder(draft: OrderDraft, leafIndex: number): OpenOrder {
     assetId: draft.assetId,
     chainHome: draft.chainHome,
   });
-  const nullifier = noteNullifier(draft.spendingKey, commitment, BigInt(leafIndex));
   const side = draft.side === "buy" ? SIDE_BUY : SIDE_SELL;
   const binding = orderBinding({
     noteCommitment: commitment,
@@ -131,9 +134,9 @@ export function checkedOrder(draft: OrderDraft, leafIndex: number): OpenOrder {
   });
   return {
     ...draft,
-    id: nullifier.toString(16),
+    id: commitment.toString(16),
     commitment,
-    nullifier,
+    nullifier: null,
     binding,
     leafIndex,
     identity: {

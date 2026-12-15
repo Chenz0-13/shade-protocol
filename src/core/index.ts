@@ -17,6 +17,7 @@ export * from "./proof/ShieldedTransferProver.js";
 export * from "./pool/order.js";
 export * from "./pool/settlement.js";
 export * from "./pool/DarkPool.js";
+export * from "./pool/trader.js";
 export * from "./notes/outgoing.js";
 export * from "./compliance/CredentialStore.js";
 export * from "./compliance/SanctionsScreen.js";

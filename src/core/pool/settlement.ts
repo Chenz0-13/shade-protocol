@@ -63,9 +63,10 @@ export function createOutputNote(params: {
   recipient: PublicIdentity;
   memo: string;
   rho?: bigint;
+  blinding?: bigint;
   chainHome: bigint;
 }): OutputNote {
-  const blinding = randomNonZeroField();
+  const blinding = params.blinding ?? randomNonZeroField();
   const rho = params.rho ?? randomNonZeroField();
   const commitment = noteCommitment({
     value: params.value,
