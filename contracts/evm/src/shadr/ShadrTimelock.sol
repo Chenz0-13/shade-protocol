@@ -25,6 +25,7 @@ contract ShadrTimelock {
     error NotSelf();
     error Ossified();
     error BadOssifyTime();
+    error BadProposer();
     error AlreadyQueued();
     error NotQueued();
     error NotReady();
@@ -35,6 +36,8 @@ contract ShadrTimelock {
         if (ossifyAt_ <= block.timestamp + DELAY || ossifyAt_ > block.timestamp + MAX_OSSIFY_DELAY) {
             revert BadOssifyTime();
         }
+        // A zero proposer at deployment would ossify the timelock from birth by mistake; use renounce() for that.
+        if (proposer_ == address(0)) revert BadProposer();
         proposer = proposer_;
         ossifyAt = ossifyAt_;
         emit ProposerChanged(address(0), proposer_);
