@@ -1,0 +1,9 @@
+{
+  "name": "shader-pq-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@noble/post-quantum": "0.8.0",
+    "@noble/hashes": "^2.0.0"
+  }
+}
