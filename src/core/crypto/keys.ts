@@ -1,7 +1,7 @@
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { randomNonZeroField } from "./field.js";
 import { ownerAddress } from "./note.js";
-import { derivePqViewingKey } from "./pqEncryption.js";
+import { derivePqViewingKey } from "./pqKeys.js";
 
 export interface PrivacyKeys {
   /** ZK spending key. A field element, not a curve scalar. */

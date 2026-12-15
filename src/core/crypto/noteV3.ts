@@ -4,7 +4,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
 import { DecryptionError } from "../errors.js";
 import { utf8 } from "./field.js";
-import { PQ_KEM_CIPHERTEXT_BYTES, PQ_KEM_PUBLIC_KEY_BYTES } from "./pqEncryption.js";
+import { PQ_KEM_CIPHERTEXT_BYTES, PQ_KEM_PUBLIC_KEY_BYTES } from "./pqKeys.js";
 
 /**
  * Note envelope v3: post-quantum hybrid note delivery.
