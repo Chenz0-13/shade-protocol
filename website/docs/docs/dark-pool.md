@@ -1,5 +1,7 @@
 # Dark pool
 
+
+> **Update, 15 Dec 2026:** see [dark-pool.html](dark-pool.html) for current testnet status, including post-quantum work and the dark-pool custody fix.
 > **Status:** devnet/testnet only · **unaudited** · matching engine operated by a single known party on devnet · parameters subject to change.
 
 The dark pool lets holders of shielded notes trade with each other without exposing orders to the public mempool or an on-chain order book. It is designed to remove the public information that front-running and sandwich attacks rely on.

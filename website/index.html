@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23E6FF7A'/%3E%3Cstop offset='1' stop-color='%237FA61A'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M20 1 L39 35 H1 Z' fill='url(%23g)'/%3E%3C/svg%3E">
 <title>Shader Protocol: private by default, verifiable by design</title>
-<meta name="description" content="Shader Protocol is an open-source shielded pool in development. Groth16 transfers on devnet and testnet only. Not audited. No token is offered. No mainnet.">
+<meta name="description" content="Shader Protocol is an open-source shielded pool in development, with post-quantum work live on testnet: hybrid note encryption, a PQ governance guard and a hash-based pool v2. Testnet only. Not audited. No token is offered. No mainnet.">
 <style>
   /* Self-hosted fonts (no third-party requests). Inter + Oswald + JetBrains Mono, SIL Open Font License. */
   @font-face{font-family:"Inter";font-style:normal;font-weight:300 600;font-display:swap;src:url(assets/fonts/Inter.woff2) format("woff2")}
@@ -343,6 +343,22 @@
     .caret{animation:none}
     .btn,.link,.cell,.layer,.menu-btn span{transition:none}
   }
+  /* address tables (site refresh, Dec 2026) */
+  .tblwrap{overflow-x:auto;border:1px solid var(--line);background:var(--panel)}
+  table.addr{width:100%;border-collapse:collapse;font:400 14px/1.5 var(--sans)}
+  table.addr th{text-align:left;font:500 11px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--lime);padding:12px 16px;border-bottom:1px solid var(--line-hi);white-space:nowrap}
+  table.addr td{padding:12px 16px;border-top:1px solid var(--line);color:var(--ink);vertical-align:top}
+  table.addr td:first-child{color:var(--dim);font:500 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;padding-top:15px}
+  table.addr code{font:400 13px var(--mono);color:var(--ink);white-space:nowrap}
+  @media (max-width:640px){
+    table.addr,table.addr tbody,table.addr tr,table.addr td{display:block;width:100%}
+    table.addr thead{display:none}
+    table.addr tr{padding:10px 14px;border-top:1px solid var(--line)}
+    table.addr td{padding:2px 0;border-top:0}
+    table.addr td:first-child{padding-top:2px}
+    table.addr code{font-size:11.5px;white-space:normal;overflow-wrap:anywhere}
+  }
+  table.addr a:hover code{color:var(--lime)}
 </style>
 </head>
 <body>
@@ -358,7 +374,10 @@
       <a href="app/">App</a>
       <a href="#about">Premise</a>
       <a href="#tech">Architecture</a>
+      <a href="#pq">Security</a>
+      <a href="#contracts">Contracts</a>
       <a href="#roadmap">Roadmap</a>
+      <a href="docs/whitepaper.html">Whitepaper</a>
       <a href="#docs">Docs</a>
     </nav>
     <a class="btn line" href="https://github.com/Chenz0-13/shade-protocol" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -369,7 +388,10 @@
       <a href="app/">App</a>
       <a href="#about">Premise</a>
       <a href="#tech">Architecture</a>
+      <a href="#pq">Security</a>
+      <a href="#contracts">Contracts</a>
       <a href="#roadmap">Roadmap</a>
+      <a href="docs/whitepaper.html">Whitepaper</a>
       <a href="#docs">Docs</a>
       <a class="lime" href="https://github.com/Chenz0-13/shade-protocol" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
@@ -385,11 +407,12 @@
       <div class="hero-copy">
         <p class="eyebrow">01 // Privacy infrastructure</p>
         <h1 id="hero-title"><span>Private</span> <span>by <em>default.</em></span> <span>Verifiable</span> <span>by design.</span></h1>
-        <p class="lede">A shielded pool for private transfers and dark-pool experiments: Groth16 proofs for validity. Selective disclosure is in development, not a feature you can rely on today.</p>
+        <p class="lede">A shielded pool for private transfers and dark-pool experiments. Groth16 proofs for validity today, with post-quantum protection being added on testnet: hybrid-encrypted notes, a post-quantum governance guard and a hash-based pool v2. Selective disclosure is in development, not a feature you can rely on today.</p>
         <div class="actions">
           <a class="btn" href="app/">Open the testnet app</a>
           <a class="btn line" href="https://github.com/Chenz0-13/shade-protocol" target="_blank" rel="noopener noreferrer">View source</a>
           <a class="btn line" href="docs/litepaper.html">Read the litepaper</a>
+          <a class="btn line" href="docs/whitepaper.html">Read the whitepaper</a>
           <button class="link" id="copyPitch" type="button">Copy 1-liner</button>
         </div>
         <p class="typed" aria-hidden="true">built to &lt;<b id="typed">shield</b><span class="caret"></span>&gt; your notes</p>
@@ -397,8 +420,8 @@
       <dl class="facts">
         <div><dt>Status</dt><dd>Devnet / testnet only</dd></div>
         <div><dt>Audit</dt><dd>Not yet audited</dd></div>
-        <div><dt>Setup</dt><dd>Development keys, not secure</dd></div>
-        <div><dt>Token</dt><dd>None offered</dd></div>
+        <div><dt>Setup</dt><dd>Groth16: dev keys. Pool v2: none needed</dd></div>
+        <div><dt>Token</dt><dd>Testnet $SHADR only, none offered</dd></div>
       </dl>
       <a class="scroll" href="#about">Scroll</a>
     </div>
@@ -433,7 +456,7 @@
         <article>
           <span class="code">C-2</span>
           <h3>Dark-pool trading</h3>
-          <p>A devnet operator matcher can open sealed orders to build proofs. That does not stop front-running on a public chain.</p>
+          <p>An operator matcher opens sealed orders to match them. Since the custody fix, orders no longer carry spending keys and each trader proves their own settlement. The operator can still see order details.</p>
         </article>
         <article>
           <span class="code">C-3</span>
@@ -443,7 +466,7 @@
         <article>
           <span class="code">C-4</span>
           <h3>Chain-agnostic core</h3>
-          <p>A Solana devnet pool is deployed. Robinhood Chain testnet, Base Sepolia, HyperEVM testnet, Elysium testnet, NEAR testnet, and Canton attestation are not deployed from this site.</p>
+          <p>Testnet pools are deployed on Solana devnet, Robinhood Chain testnet (46630), Elysium testnet (99801) and NEAR testnet. Base Sepolia and HyperEVM testnet are not deployed yet. Canton attestation is not a proof verifier.</p>
         </article>
       </div>
     </div>
@@ -488,7 +511,7 @@
             <button class="layer core" type="button" data-k="pool"><span class="lk">Core</span><b>Dark pool</b></button>
             <button class="layer core" type="button" data-k="comply"><span class="lk">Core</span><b>Disclosure tools</b></button>
           </div>
-          <button class="layer core" type="button" data-k="proofs" aria-pressed="true"><span class="lk">Core</span><b>ZK proofs (Circom + Groth16)</b></button>
+          <button class="layer core" type="button" data-k="proofs" aria-pressed="true"><span class="lk">Core</span><b>ZK proofs (Groth16, pool v2 STARK)</b></button>
           <button class="layer dev" type="button" data-k="adapters"><span class="lk">Chains</span><b>Thin chain adapters</b></button>
         </div>
         <div class="detail" aria-live="polite">
@@ -500,22 +523,102 @@
       </div>
       <figure class="diagram">
         <div class="scroller" tabindex="0" role="region" aria-label="Architecture diagram, scroll sideways on small screens"><img src="assets/litepaper-diagram-1.svg" alt="Architecture sketch: a user device with the ShadeClient SDK, keys, a local prover, and a note scanner talks to the Shader core (Poseidon notes, a Merkle tree, an operator dark-pool matcher). Solana devnet has a deployed pool. Robinhood Chain testnet, Elysium testnet, NEAR testnet, and Canton 2-of-N attestation are not deployed." decoding="async"></div>
-        <figcaption>Figure 1 is a sketch. Pools in development keep roots, nullifiers, and a root history. Canton records attestor signatures and does not check the proof. Nothing in the diagram is deployed.</figcaption>
+        <figcaption>Figure 1 is a sketch. Pools in development keep roots, nullifiers, and a root history. Canton records attestor signatures and does not check the proof. The diagram predates the testnet deploys listed above.</figcaption>
       </figure>
+    </div>
+  </section>
+
+  <section class="sec" id="pq">
+    <div class="shell">
+      <p class="idx">04 // Security &amp; post-quantum</p>
+      <h2>Built for <em>today's</em> threats and tomorrow's.</h2>
+      <p class="deck">A large enough quantum computer would break the curve-based parts of today's privacy tools: Groth16 proofs, elliptic-curve note encryption and ECDSA governance keys. The plan is hash-only commitments, hybrid post-quantum note encryption, and a proof verifier that can be swapped through the timelock, moving to STARKs. Testnet only, unaudited.</p>
+      <div class="sec-body cols3">
+        <div class="cell">
+          <span class="code">Notes · live on testnet</span>
+          <h3>Hybrid note encryption (v3)</h3>
+          <p>Note format v3 encrypts delivered notes with X-Wing, which combines ML-KEM-768 and X25519. A stored note stays private while either half holds. It is the default on testnet for recipients with a v2 address. Older v1 addresses still get the curve-based format 1, so senders who need post-quantum protection should require format 3.</p>
+        </div>
+        <div class="cell">
+          <span class="code">Governance · live, hand-off queued</span>
+          <h3>Post-quantum guard</h3>
+          <p>ShaderPQGuard needs both an ECDSA signature and an SLH-DSA (FIPS 205) signature over one EIP-712 message before it queues a timelock change. The 14-day hand-off that makes the guard the proposer's replacement is queued on the testnet timelock. It can be executed from 29 Dec 2026 (5:51 PM AEST) until 12 Jan 2027. Until then governance is not yet post-quantum locked.</p>
+        </div>
+        <div class="cell">
+          <span class="code">Proofs · live on testnet</span>
+          <h3>Pool v2: hash-based STARK</h3>
+          <p>ShadePoolV2 uses hash-only commitments and a batched Plonky3 STARK over a small field, verified in Solidity, with about 105 bits of estimated security. A 32-withdrawal batch cost about 491k gas per withdrawal on testnet, down from about 10.5M in the first run. Each pool has caps set by the timelock.</p>
+        </div>
+        <div class="cell">
+          <span class="code">Custody</span>
+          <h3>Stronger one-time signatures</h3>
+          <p>Pool v2 notes are authorised with a 248-bit Lamport one-time signature, about 124-bit security against a quantum attacker. Each key signs once, because a note is spent once.</p>
+        </div>
+        <div class="cell">
+          <span class="code">Planned</span>
+          <h3>Rust (Stylus) verifier</h3>
+          <p>A Rust/Stylus verifier using the same proof format measured about 202k gas per withdrawal at 32 items on a local Nitro node, against about 492k for Solidity. Stylus activations are paused on Arbitrum chains, so it is planned to be swapped in through the timelock once the pause lifts.</p>
+        </div>
+        <div class="cell">
+          <span class="code">Chains</span>
+          <h3>Where it applies</h3>
+          <p>Note v3 works on every chain. The guard and pool v2 are EVM contracts: live on Robinhood testnet, planned for HyperEVM and Base testnets. Solana and NEAR stay on Groth16 for now, and are labelled as not post-quantum.</p>
+        </div>
+      </div>
+      <div class="sec-body">
+        <div class="callout"><strong>Not post-quantum yet.</strong> The current Groth16 pools are not post-quantum. The operator-signature paths on the deployed testnet WorkBond are still ECDSA. The SLH-DSA verifier is adapted from Mortise (MIT licence), with attribution kept. <a href="docs/docs/post-quantum.html">Read the post-quantum notes →</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="contracts">
+    <div class="shell">
+      <p class="idx">05 // Testnet contracts &amp; relayer</p>
+      <h2>Addresses you can <em>check yourself.</em></h2>
+      <p class="deck">Everything below is on Robinhood Chain testnet (chain id 46630) unless stated. Addresses link to the testnet explorer. Testnet only, unaudited.</p>
+      <div class="sec-body">
+        <div class="tblwrap"><table class="addr">
+          <thead><tr><th>Group</th><th>Contract</th><th>Address</th></tr></thead>
+          <tbody>
+            <tr><td>Pool v2</td><td>ShadePoolV2 (hash-only, batched STARK)</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8" target="_blank" rel="noopener noreferrer"><code>0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8</code></a></td></tr>
+            <tr><td>Pool v2</td><td>PoolStarkVerifier (Solidity)</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x4d460aFf9fFA66604eDdC47E6D037160fEc12dc9" target="_blank" rel="noopener noreferrer"><code>0x4d460aFf9fFA66604eDdC47E6D037160fEc12dc9</code></a></td></tr>
+            <tr><td>Groth16 pool</td><td>ShadePool (current app pool)</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0xd752b0950DD4ad662CFb451Dea2d07b53B047559" target="_blank" rel="noopener noreferrer"><code>0xd752b0950DD4ad662CFb451Dea2d07b53B047559</code></a></td></tr>
+            <tr><td>Post-quantum</td><td>ShaderPQGuard (SLH-DSA, EIP-712)</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x592a2a2f2C868eccf7A3641E30A018Ee3e130348" target="_blank" rel="noopener noreferrer"><code>0x592a2a2f2C868eccf7A3641E30A018Ee3e130348</code></a></td></tr>
+            <tr><td>Post-quantum</td><td>ShaderPQStatus</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0xb1521c3729626015FeCCEd11bf437a0BBcAA665f" target="_blank" rel="noopener noreferrer"><code>0xb1521c3729626015FeCCEd11bf437a0BBcAA665f</code></a></td></tr>
+            <tr><td>$SHADR testnet</td><td>ShadrToken</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0xd84eEE652dEE82e9BCE19bBAA18BAE5DA3C0fa9E" target="_blank" rel="noopener noreferrer"><code>0xd84eEE652dEE82e9BCE19bBAA18BAE5DA3C0fa9E</code></a></td></tr>
+            <tr><td>$SHADR testnet</td><td>ShadrTimelock (14-day delay)</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x66b1B1A92b474AA5c02cea4728ADD1675c439a01" target="_blank" rel="noopener noreferrer"><code>0x66b1B1A92b474AA5c02cea4728ADD1675c439a01</code></a></td></tr>
+            <tr><td>$SHADR testnet</td><td>CoverLedger</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x07B9a8db6f8cD9EE97b27d33F3Cf648f722F8674" target="_blank" rel="noopener noreferrer"><code>0x07B9a8db6f8cD9EE97b27d33F3Cf648f722F8674</code></a></td></tr>
+            <tr><td>$SHADR testnet</td><td>FeeRouter</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x5262A9E096F206928ffd06BA988096b847b9A9Ca" target="_blank" rel="noopener noreferrer"><code>0x5262A9E096F206928ffd06BA988096b847b9A9Ca</code></a></td></tr>
+            <tr><td>$SHADR testnet</td><td>WorkBond</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0x622CB1860d8e9D1E7F90D5Bc550e5BC2cca9b133" target="_blank" rel="noopener noreferrer"><code>0x622CB1860d8e9D1E7F90D5Bc550e5BC2cca9b133</code></a></td></tr>
+            <tr><td>$SHADR testnet</td><td>CoverNoteMinter</td><td><a href="https://explorer.testnet.chain.robinhood.com/address/0xef25fC3bfFb73a3f4BaC0a4e41321a06F26a4AE9" target="_blank" rel="noopener noreferrer"><code>0xef25fC3bfFb73a3f4BaC0a4e41321a06F26a4AE9</code></a></td></tr>
+          </tbody>
+        </table></div>
+        <div class="docs" style="margin-top:20px">
+          <div class="panel">
+            <span class="code">Relayer · permanent address</span>
+            <p style="margin:10px 0 0;color:var(--muted)">The testnet relayer submits withdrawals and private sends so the recipient's transaction is not tied to their wallet. It lives at <a href="https://relayer.shaderprotocol.xyz/v1/info" target="_blank" rel="noopener noreferrer">relayer.shaderprotocol.xyz</a> behind a Cloudflare named tunnel, and keeps its job log and note index in Neon Postgres. It currently accepts Robinhood Chain testnet (46630) and Elysium testnet (99801).</p>
+          </div>
+          <div class="panel">
+            <span class="code">$SHADR on testnet</span>
+            <p style="margin:10px 0 0;color:var(--muted)">The $SHADR contracts (token, timelock, cover ledger, fee router, work bond, cover note minter) are a testnet deployment of the Proof of Cover design. Cover minting is switched off until the cover circuits exist. No token is offered, there is no sale, and nothing here is an investment.</p>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
   <section class="sec" id="roadmap">
     <div class="shell">
-      <p class="idx">04 // Roadmap</p>
+      <p class="idx">06 // Roadmap</p>
       <h2>Ship <em>primitives,</em> not buzzwords.</h2>
       <p class="deck">No dates are promised. A later phase starts only when the previous one is actually finished.</p>
       <ol class="sec-body rail">
-        <li class="now"><span class="q">Phase 0 · Now</span><h3>In development</h3><p>Groth16 shielded pool, SDK, and a testnet app. A Solana devnet pool is deployed. Other chains are not. Single-party development setup only. Expect breaking changes.</p></li>
-        <li><span class="q">Phase 1</span><h3>Next build</h3><p>HyperEVM testnet, Base Sepolia, a v2 note format, private cross-chain teleport (two transports must agree, per-epoch caps), disclosure receipts, agent allowance notes, private payroll, and a CI security toolchain.</p></li>
-        <li><span class="q">Phase 2</span><h3>Ceremony</h3><p>Multi-party trusted setup. Not started. Today's keys are a single-party development setup.</p></li>
+        <li class="now"><span class="q">Phase 0 · Now</span><h3>Testnet, with post-quantum work live</h3><p>Groth16 shielded pools on Solana devnet, Robinhood testnet, Elysium testnet and NEAR testnet, a testnet app and a permanent relayer. On Robinhood testnet: $SHADR contracts, the post-quantum guard, note format v3 and pool v2 with 32-item batches. The guard hand-off is queued for 29 Dec 2026. Single-party development setup only. Expect breaking changes.</p></li>
+        <li><span class="q">Phase 1</span><h3>Next build</h3><p>Swap in the Rust/Stylus pool v2 verifier once Stylus activations reopen (planned). Finish the guard hand-off. Extend pool v2 and the guard to HyperEVM and Base testnets (planned). Private cross-chain teleport (two transports must agree, per-epoch caps), disclosure receipts, private payroll.</p></li>
+        <li><span class="q">Later · partly done</span><h3>Dark pool and agents</h3><p>Done on testnet code: the dark-pool custody fix (traders prove their own spends) and agent allowance v2 (payee and resource binding, change notes). Not built yet: atomic on-chain dark-pool settlement and an on-chain allowance verifier. Agentic DeFi is a design only.</p></li>
+        <li><span class="q">Phase 2</span><h3>Ceremony (Groth16 pools on Solana/NEAR only)</h3><p>Multi-party trusted setup for the Groth16 pools that stay on Solana and NEAR. Not started. Today's Groth16 keys are a single-party development setup. The EVM pool v2 path is a hash-only STARK and needs no trusted setup.</p></li>
         <li><span class="q">Phase 3</span><h3>Independent audit</h3><p>Not started. The code is not audited today.</p></li>
-        <li><span class="q">Phase 4</span><h3>Guarded beta</h3><p>Only after the ceremony and the audit, and only with caps. This is not a launch on a production network.</p></li>
+        <li><span class="q">Phase 4</span><h3>Guarded beta</h3><p>Only after the audit (and, for the Groth16 pools on Solana/NEAR, the ceremony), and only with caps. This is not a launch on a production network.</p></li>
       </ol>
       <p class="rail-note">No dates are promised. Roadmap items describe intentions, not commitments.</p>
     </div>
@@ -523,9 +626,9 @@
 
   <section class="sec" id="docs">
     <div class="shell">
-      <p class="idx">05 // Docs &amp; security</p>
+      <p class="idx">07 // Docs &amp; security</p>
       <h2>Start building. Read the <em>threat model.</em></h2>
-      <p class="deck">The litepaper is the short version. The HTML notes cover the pool, the chains, and what is not built yet.</p>
+      <p class="deck">The litepaper is the short version. The whitepaper is the technical one. The HTML notes cover the pool, the chains, and what is not built yet.</p>
       <div class="sec-body">
         <div class="callout"><strong>Read this first.</strong> Shader Protocol is not audited. It is experimental software for devnet and testnet only. A Solana devnet pool is deployed. The proving keys are a single-party development setup and are not safe for real value. Use throwaway keys.</div>
         <div class="docs">
@@ -540,6 +643,7 @@
             </ol>
             <div class="actions">
               <a class="btn" href="docs/litepaper.html">Read litepaper</a>
+              <a class="btn line" href="docs/whitepaper.html">Read whitepaper</a>
               <a class="btn line" href="docs/docs/security.html">Security</a>
               <a class="link" href="https://github.com/Chenz0-13/shade-protocol" target="_blank" rel="noopener noreferrer">View GitHub →</a>
             </div>
@@ -547,7 +651,7 @@
           <div class="panel">
             <span class="code">Security</span>
             <dl class="sec-list">
-              <div class="row"><dt>Setup</dt><dd>Single-party development setup. Not audited. Devnet and testnet only. The operator matcher can read the orders it opens.</dd></div>
+              <div class="row"><dt>Setup</dt><dd>Groth16 pools: single-party development setup (a ceremony, if run, applies only to the Groth16 pools on Solana/NEAR). Pool v2: hash-only STARK, no trusted setup. Not audited. Devnet and testnet only. The operator matcher can read the orders it opens. Since the custody fix it does not receive spending keys.</dd></div>
               <div class="row"><dt>Key mgmt</dt><dd>Spend keys and view keys are separate. A view key does not derive the spending key.</dd></div>
               <div class="row"><dt>Audits</dt><dd>Not audited. An independent audit is planned before any guarded beta.</dd></div>
               <div class="row"><dt>Reports</dt><dd>No bounty. Use <a href="https://github.com/Chenz0-13/shade-protocol/security/advisories/new">GitHub private vulnerability reporting</a>.</dd></div>
@@ -555,7 +659,11 @@
           </div>
         </div>
         <ul class="doclist" aria-label="Technical documentation">
+          <li><a href="docs/whitepaper.html">Whitepaper</a></li>
           <li><a href="docs/docs/architecture.html">Architecture</a></li>
+          <li><a href="docs/docs/post-quantum.html">Post-quantum</a></li>
+          <li><a href="docs/docs/pool-v2.html">Pool v2</a></li>
+          <li><a href="docs/docs/contracts.html">Contracts &amp; relayer</a></li>
           <li><a href="docs/docs/cryptography.html">Cryptography</a></li>
           <li><a href="docs/docs/circuits.html">Circuits</a></li>
           <li><a href="docs/docs/dark-pool.html">Dark pool</a></li>
@@ -570,7 +678,7 @@
 
   <section class="sec" id="community">
     <div class="shell">
-      <p class="idx">06 // Code</p>
+      <p class="idx">08 // Code</p>
       <div class="closing">
         <h2 class="big">Read the code. <em>Test it</em> on a devnet.</h2>
         <div class="sec-body cols3">
@@ -613,7 +721,7 @@
         <a href="#about">About</a>
       </nav>
     </div>
-    <p class="disc">Disclaimer: This site is informational and not financial, legal, or tax advice. Shader Protocol is experimental software for devnet and testnet only. It is not audited. A Solana devnet pool is deployed; other chains in the app are not. It may lose test funds or privacy. No token exists and none is offered. No regulator has reviewed Shader Protocol. Chains named on this site are engineering targets only. Shader Protocol has no partnership with them.</p>
+    <p class="disc">Disclaimer: This site is informational and not financial, legal, or tax advice. Shader Protocol is experimental software for devnet and testnet only. It is not audited. Testnet pools are deployed on Solana devnet, Robinhood Chain testnet, Elysium testnet and NEAR testnet. It may lose test funds or privacy. Testnet $SHADR contracts exist on Robinhood testnet; no token is offered and there is no sale. No regulator has reviewed Shader Protocol. Chains named on this site are engineering targets only. Shader Protocol has no partnership with them.</p>
   </div>
 </footer>
 
@@ -623,7 +731,7 @@
   document.getElementById("year").textContent = new Date().getFullYear();
 
   /* ---------- copy 1-liner ---------- */
-  var oneLiner = "Shader Protocol is an open-source Groth16 shielded pool in development: private by default, verifiable by design. Devnet and testnet only. Not audited. No token is offered.";
+  var oneLiner = "Shader Protocol is an open-source shielded pool in development, with post-quantum work live on testnet: private by default, verifiable by design. Testnet only. Not audited. No token is offered.";
   var copyBtn = document.getElementById("copyPitch");
   var copyLabel = copyBtn.textContent;
   function flash(msg) {
@@ -659,11 +767,11 @@
   var DATA = {
     apps:     { tag: "Developer surface", name: "Apps & wallets", text: "Wallets and apps integrate shielded transfers and dark-pool trading through the SDK. Proofs are generated on the user's device, so secrets never leave it." },
     sdk:      { tag: "Developer surface", name: "ShadeClient SDK", text: "A TypeScript client for key management, note scanning, local proving and submitting transactions to a chain adapter. Devnet only; API subject to change." },
-    notes:    { tag: "Core", name: "Shielded notes", text: "A transfer is one input and two outputs plus a fee. Commitments are Poseidon hashes. The nullifier is bound to the commitment and the leaf index. Recipients use secp256k1 stealth addresses." },
-    pool:     { tag: "Core", name: "Dark pool", text: "The devnet matcher is an operator. Orders are sealed to that operator, who can open them to build payment and change proofs. Buys match sells. This is not a custody design, and it does not claim that a public mempool cannot front-run." },
+    notes:    { tag: "Core", name: "Shielded notes", text: "A transfer is one input and two outputs plus a fee. Commitments are Poseidon hashes. The nullifier is bound to the commitment and the leaf index. Delivered notes use hybrid post-quantum encryption (note format v3) by default on testnet when the recipient has a v2 address; older v1 addresses use secp256k1 stealth delivery." },
+    pool:     { tag: "Core", name: "Dark pool", text: "The matcher is an operator. Orders are sealed to that operator, who opens them to match. Since the custody fix, orders carry no spending key: each trader proves their own settlement leg, and the operator checks both legs and applies them together. It does not claim that a public mempool cannot front-run." },
     comply:   { tag: "Core", name: "Disclosure tools", text: "Zero-knowledge KYC proofs are not implemented. Treat them as planned at most. Regulator keys are scoped secp256k1 keys. Disclosure receipts are in development. None of this is a legal status." },
-    proofs:   { tag: "Core", name: "ZK proofs", text: "The circuit checks membership, the Poseidon opening, the nullifier, and value conservation including the fee. extDataHash binds recipient, relayer, fee, chain, and pool. Keys are a single-party development setup." },
-    adapters: { tag: "Chains", name: "Thin chain adapters", text: "Solana devnet has a deployed pool. Robinhood Chain testnet (46630), Base Sepolia (84532), HyperEVM testnet (998), Kinetiq Elysium testnet (99801), and NEAR testnet are not deployed. Canton records a 2-of-N attestation and does not verify the proof." }
+    proofs:   { tag: "Core", name: "ZK proofs", text: "The Groth16 circuit checks membership, the Poseidon opening, the nullifier, and value conservation including the fee. extDataHash binds recipient, relayer, fee, chain, and pool. Keys are a single-party development setup. Pool v2 replaces Groth16 with a batched hash-based STARK verified in Solidity, on Robinhood testnet." },
+    adapters: { tag: "Chains", name: "Thin chain adapters", text: "Pools are deployed on Solana devnet, Robinhood Chain testnet (46630), Kinetiq Elysium testnet (99801) and NEAR testnet. Base Sepolia (84532) and HyperEVM testnet (998) are not deployed. Canton records a 2-of-N attestation and does not verify the proof." }
   };
   var layers = document.querySelectorAll(".layer");
   function show(k) {

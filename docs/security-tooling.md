@@ -24,11 +24,11 @@ Constraint counts at the time of this note:
 | `shielded_transfer.circom` | 23017 |
 | `transfer.circom` | 32428 |
 | `teleport_out.circom` | 19768 |
-| `allowance_spend.circom` | 16348 |
+| `allowance_spend.circom` | 19780 |
 
 `transfer.circom` is the largest and still fits the Hermez pot16 file (65536 constraints). `allowance_spend.circom` is not part of `npm run circuit:setup`. Tests check it with the witness calculator. The pool does not verify an allowance proof.
 
-The malicious-prover run on this tree rejected 63 private mutations of `shielded_transfer`, 103 of `transfer`, 54 of `teleport_out`, and 47 of `allowance_spend`.
+The malicious-prover run on this tree rejected 63 private mutations of `shielded_transfer`, 103 of `transfer`, 54 of `teleport_out`, and 51 of `allowance_spend` (v2: payee binder and change note).
 
 Picus calls `circom` with no library flag, so the job links `circuits/circomlib` and `circuits/lib/circomlib` at `node_modules/circomlib` after `npm ci`. Exit 8 is safe and passes. Exit 9 is unsafe and fails the job. Exit 0 is unknown and is not a safety proof. A per-circuit limit of 600 seconds (exit 124) is recorded the same way: the solver stopped, it did not report an under-constrained output. Compile errors and any other exit code fail the job. The log is always uploaded. zkFuzz (`Koukyosyumei/zkFuzz`) has no GitHub release, so it is not pinned. `safe` means Picus did not find an under-constrained output. It is not a completeness proof.
 
@@ -52,6 +52,52 @@ Aderyn 0.6.8 is built from the retained source archive (sha256 `2d4afdb52bae30f8
 - `state-variable-could-be-immutable`: the frontier arrays are filled in the constructor. A storage array cannot be `immutable`.
 - `push-zero-opcode` and `unspecific-solidity-pragma`: `foundry.toml` pins solc 0.8.28. The source pragma is `^0.8.24` so the same files compile on that pin. Target testnets are post-Shanghai.
 - `contract-locks-ether`, `strict-equality-contract-balance`, `state-change-without-event`, `unused-public-function`: these are on `CryticShade`, the Medusa harness, not on the pool.
+
+### Local run after the WorkBond PQ paths (15 Dec 2026, branch pq/s3-timelock)
+
+- Slither 0.11.6: 31 findings (29 Low, 2 Informational), exit 0. The two new ones are `timestamp` on
+  `WorkBond.commitRelay` and `challengeRelayCommitment`: deadline checks are the point of those functions, same as
+  the existing `challengeRelayer`.
+- Aderyn 0.6.8: 130 locations (was 129). The new one is `reentrancy-state-change` in `commitRelay`: the external
+  call is `ledger.isPool`, a view on the immutable CoverLedger set at construction. No new rule ids; the gate passes.
+- Medusa 1.5.1 (pinned release, checksum verified), `medusa.json` as in CI: 3 passed, 0 failed.
+- Solana program: `cargo-build-sbf --features insecure-test-setup` and `cargo test` pass (2 tests). The box has
+  Agave 4.5.0; CI pins 4.4.0.
+
+### Local run on the SHADR + PQ guard tree (15 Dec 2026, branch pq/s1-hygiene)
+
+Slither 0.11.6 / crytic-compile 0.4.2 (Python venv) and Aderyn 0.6.8 (built from the pinned source with Rust 1.99.1)
+were run locally on `contracts/evm` with the same config and excludes as CI. Slither: 30 findings before, 29 after,
+all Low or Informational, so the medium gate passes (exit 0). Aderyn: 132 locations before, 129 after; the gate needs
+the rule ids below added, each reviewed.
+
+Fixed:
+
+- `unchecked-return` (real): `CoverNoteMinter.settle` reset approvals with `approve(x, 0)` without checking the
+  bool, unlike the approve just above it. Both resets are now checked; the SHADR rail test asserts the allowance is 0.
+- `state-no-address-check` (real misconfiguration): `ShadrTimelock` accepted a zero proposer at deployment, which
+  ossifies it from birth by accident. The constructor now reverts with `BadProposer`
+  (`testConstructorRejectsZeroProposer`). `setProposer(0)` through the timelock stays allowed: it is the same as
+  `renounce()` and is public 14 days ahead.
+
+Accepted, with reasons:
+
+- `ecrecover`: `ShaderPQGuard._recover` and `WorkBond._recover` reject high-s (EIP-2) and v outside {27, 28} and
+  check for address(0), which closes the malleability the rule describes. The guard also needs an SLH-DSA signature.
+- `unchecked-return` (remaining 5): internal bookkeeping returns (`poke`/`_sync` "caught up" flags, `_expireState`)
+  ignored on purpose, and `FeeRouter.sweepBurn` ignores the swapper's reported output because it measures the SHADR it
+  actually received and enforces `minShadrOut` on that.
+- `state-no-address-check` (remaining 2): `ShadrTimelock.setProposer` (see above) and `FeeRouter.setSwapper`, which is
+  timelock-only; a zero swapper makes non-SHADR sweeps revert with `NoSwapper`, it cannot move funds.
+- `return-bomb`: `ShadrTimelock.execute` calls a target that governance queued 14 days earlier in public; a hostile
+  target could only waste the executor's gas.
+- `require-revert-in-loop`: `CoverNoteMinter.notesHash` and `CoverLedger` leaf commits are all-or-nothing on purpose.
+- `large-numeric-literal`, `missing-inheritance`, `uninitialized-local-variable` (a counter starting at 0), `todo`
+  (the WorkBond curator-fault note for the compliance layer): style, no behaviour change.
+
+Slither Low findings left as is: `timestamp` (14-day delays, epochs and deadlines are time-based by design),
+`reentrancy-events` (events after calls to the SHADR token or the fixed timelock target), `missing-zero-check`
+(same cases as above). Medusa was not run in this local pass.
 
 Medusa 1.5.1 (tar.gz sha256 `ddfe1517ae9028ef9fc331b00f5a6a9d5406f3fcd11a715d60c6b6fb3e4546d3`) runs `contracts/evm/medusa.json` for 100 transactions or 120 seconds, two workers, sequence length 5. `useSlither` is false. Coverage stays on because 1.5.1 panics in the coverage tracer when coverage is disabled. The property prefix is `property_`. `transactionGasLimit` is 20_000_000 because a depth-20 Poseidon deposit is several million gas. The harness constructor is payable so Medusa can fund it. A local run passed `property_balance`, `property_root_known`, and the deposit assertion (445 calls, 0 failures). The campaign does not fuzz Groth16 witnesses. That is the malicious-prover script.
 

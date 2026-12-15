@@ -19,6 +19,7 @@
   <nav>
     <a href="../../index.html">Home</a>
     <a href="../litepaper.html">Litepaper</a>
+    <a href="../whitepaper.html">Whitepaper</a>
     <a href="../index.html">Docs</a>
     <a href="https://github.com/Chenz0-13/shade-protocol">GitHub</a>
   </nav>
@@ -37,18 +38,19 @@
   <ul>
     <li>Groth16 keys from the development setup are a single-party setup. Anyone who kept the intermediate parameters can forge proofs.</li>
     <li>The commitment tree depth is a devnet limit, not a production size.</li>
-    <li>The operator matcher can read orders it opens. It is not a custody design.</li>
+    <li>The operator matcher can read orders it opens. Since the custody fix it does not receive spending keys, but on-chain settlement is not atomic yet. It is not a custody design.</li>
     <li>The devnet screening default checks nobody.</li>
     <li>Zero-knowledge KYC proofs are not implemented.</li>
     <li>Canton records a 2-of-N attestation. Two attestors can record a spend a pool never accepted. Canton does not verify the proof.</li>
-    <li>No adapter on this list is deployed.</li>
+    <li>The current Groth16 pools are not post-quantum. Post-quantum pieces are live on Robinhood testnet (note v3, the PQ guard, pool v2); see <a href="post-quantum.html">post-quantum protection</a>.</li>
+    <li>Testnet pools are deployed on Solana devnet, Robinhood testnet, Elysium testnet and NEAR testnet. Base Sepolia and HyperEVM testnet are not.</li>
   </ul>
   <h2>Planned path</h2>
   <p>No dates are promised.</p>
   <ol>
-    <li>Multi-party trusted setup ceremony.</li>
+    <li>Multi-party trusted setup ceremony, only for the Groth16 pools on Solana/NEAR. EVM pool v2 is a hash-only STARK and needs no trusted setup.</li>
     <li>Independent audit.</li>
-    <li>Guarded beta with caps, only after the ceremony and the audit.</li>
+    <li>Guarded beta with caps, only after the audit (and, for the Groth16 pools on Solana/NEAR, the ceremony).</li>
   </ol>
   <p>The code is not audited today. A guarded beta is not a mainnet launch.</p>
 

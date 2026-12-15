@@ -19,6 +19,7 @@
   <nav>
     <a href="../../index.html">Home</a>
     <a href="../litepaper.html">Litepaper</a>
+    <a href="../whitepaper.html">Whitepaper</a>
     <a href="../index.html">Docs</a>
     <a href="https://github.com/Chenz0-13/shade-protocol">GitHub</a>
   </nav>
@@ -37,8 +38,10 @@
   <h2>Stealth and regulator keys</h2>
   <p>Stealth addresses are secp256k1. The sender uses the recipient's spend and view public keys to derive a one-time address. The view key recognizes that address and opens the ciphertext. It cannot derive the spending key the circuit checks. Poseidon is not homomorphic, so the curve key and the circuit spending key stay separate.</p>
   <p>A regulator capability is an issuer-signed secp256k1 encryption key plus a scope. Notes sealed to it use associated data bound to that scope. A key for one scope does not open another scope. An expired capability fails.</p>
+  <h2>Note delivery (format v3)</h2>
+  <p>Note format v3 encrypts delivered notes with X-Wing, a hybrid of ML-KEM-768 and X25519, followed by HKDF-SHA-256 and AES-256-GCM. A stored note stays private while either half holds. Recipients recognise their notes by a detection tag instead of a curve stealth point. It is the default on testnet for recipients with a v2 address; older v1 addresses still receive the secp256k1 format 1. See <a href="post-quantum.html">post-quantum protection</a>.</p>
   <h2>Proofs</h2>
-  <p>Proofs are Groth16. The keys in the repository come from a single-party development setup. They are not the output of a multi-party ceremony. Anyone who kept the intermediate parameters can forge proofs. Do not protect real value with them. A ceremony is planned, and it has not been run.</p>
+  <p>Proofs are Groth16. The keys in the repository come from a single-party development setup. They are not the output of a multi-party ceremony. Anyone who kept the intermediate parameters can forge proofs. Do not protect real value with them. A ceremony is planned, and it has not been run. Pool v2 uses a hash-based STARK (Plonky3) instead of Groth16 and needs no trusted setup; see <a href="pool-v2.html">pool v2</a>.</p>
 
 </main>
 <footer>

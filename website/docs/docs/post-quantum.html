@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07080a">
+<title>Post-quantum protection · Shader Protocol</title>
+<meta name="description" content="Shader Protocol post-quantum plan and testnet status: note v3, PQ guard, pool v2. Testnet only, unaudited.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cpath d='M20 1 L39 35 H1 Z' fill='%23C6F432'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../doc.css">
+<style>
+.wrap{overflow-wrap:anywhere}
+.tw{overflow-x:auto}
+td code{white-space:nowrap}
+.tag{display:inline-block;font:500 11px/1 "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;border:1px solid #3a3f46;padding:4px 7px;color:#C6F432}
+</style>
+</head>
+<body>
+<p class="testnet-banner">Testnet only, unaudited</p>
+<header class="top">
+  <a class="brand" href="../../index.html">
+    <svg width="28" height="25" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 1 L39 35 H1 Z" fill="#C6F432"/></svg>
+    <span>Shader Protocol</span>
+  </a>
+  <nav>
+    <a href="../../index.html">Home</a>
+    <a href="../litepaper.html">Litepaper</a>
+    <a href="../whitepaper.html">Whitepaper</a>
+    <a href="../index.html">Docs</a>
+    <a href="https://github.com/Chenz0-13/shade-protocol">GitHub</a>
+  </nav>
+</header>
+<main class="wrap">
+  <p class="labels">Not audited · Devnet/testnet only · No token offered · No mainnet</p>
+  <h1>Post-quantum protection</h1>
+  <p>Updated 15 Dec 2026. Everything on this page is testnet work and unaudited. Items marked <span class="tag">planned</span> or <span class="tag">design</span> are not live.</p>
+
+  <h2>Why</h2>
+  <p>A large enough quantum computer would break the elliptic-curve and pairing assumptions behind Groth16 proofs, secp256k1 note encryption and ECDSA signatures. Encrypted notes stored today could be decrypted later ("harvest now, decrypt later"). The plan agreed for Shader is: hash-only commitments, hybrid ML-KEM note encryption, and a verifier that can be swapped through the timelock, moving to STARKs (hash-based proofs).</p>
+
+  <h2>Status at a glance</h2>
+  <div class="tw"><table>
+  <thead><tr><th>Piece</th><th>Status</th></tr></thead>
+  <tbody>
+  <tr><td>Note format v3, hybrid X-Wing encryption (ML-KEM-768 + X25519)</td><td>Live in the testnet client. Default for recipients with a v2 address.</td></tr>
+  <tr><td>ShaderPQGuard (ECDSA + SLH-DSA, EIP-712)</td><td>Deployed on Robinhood testnet (46630).</td></tr>
+  <tr><td>Hand-off of the timelock proposer role to the guard</td><td>Queued. Executable from 29 Dec 2026, 07:51 UTC (5:51 PM AEST) until 12 Jan 2027, 07:51 UTC.</td></tr>
+  <tr><td>Pool v2: hash-only commitments, batched STARK (Plonky3)</td><td>Live on Robinhood testnet with a Solidity verifier.</td></tr>
+  <tr><td>248-bit Lamport one-time custody signature in pool v2</td><td>Live in pool v2 (about 124-bit post-quantum security).</td></tr>
+  <tr><td>Rust/Stylus pool v2 verifier</td><td><span class="tag">planned</span> Swap in through the timelock once Stylus activations reopen.</td></tr>
+  <tr><td>WorkBond hybrid operator evidence</td><td>In source. The deployed testnet WorkBond predates it and needs a redeploy.</td></tr>
+  <tr><td>Solana and NEAR proofs</td><td>Stay on Groth16 for now, labelled as not post-quantum.</td></tr>
+  </tbody></table></div>
+
+  <h2>Note format v3</h2>
+  <p>Format v3 changes only how a note opening is delivered. Commitments, nullifiers and circuits are unchanged, and no contract stores the envelope, so there is no gas change and no redeploy.</p>
+  <ul>
+    <li>Encryption: X-Wing (ML-KEM-768 + X25519), then HKDF-SHA-256, then AES-256-GCM. A stored note stays private while either ML-KEM-768 or X25519 holds.</li>
+    <li>The recipient recognises its notes with a detection tag derived from the shared secret, instead of a curve stealth point.</li>
+    <li>The post-quantum viewing key is derived from the spending key (or a random seed), never from a curve secret.</li>
+    <li>Address v2 publishes the post-quantum public key (1,216 bytes). A typical note envelope grows from about 271 bytes to about 1,376 bytes.</li>
+    <li><strong>Downgrade path:</strong> with the default "auto" setting, a recipient with an older v1 address still gets format 1 (secp256k1). A sender who needs post-quantum protection must require format 3, which errors instead of falling back.</li>
+    <li>Regulator disclosures and dark-pool order sealing are not note delivery and still use their existing schemes.</li>
+  </ul>
+
+  <h2>ShaderPQGuard</h2>
+  <p>The guard is meant to hold the proposer role of <code>ShadrTimelock</code>. Every queue, cancel or renounce needs an ECDSA signature <em>and</em> an SLH-DSA-SHA2-128s signature over one EIP-712 digest, so the ECDSA half can come from a hardware wallet. The guard's only target is the timelock. Keys and the verifier change only through the 14-day timelock and need proof of possession. <code>ShaderPQStatus</code> lets anyone check the posture.</p>
+  <ul>
+    <li>ShaderPQGuard: <a href="https://explorer.testnet.chain.robinhood.com/address/0x592a2a2f2C868eccf7A3641E30A018Ee3e130348" target="_blank" rel="noopener noreferrer"><code>0x592a2a2f2C868eccf7A3641E30A018Ee3e130348</code></a></li>
+    <li>ShaderPQStatus: <a href="https://explorer.testnet.chain.robinhood.com/address/0xb1521c3729626015FeCCEd11bf437a0BBcAA665f" target="_blank" rel="noopener noreferrer"><code>0xb1521c3729626015FeCCEd11bf437a0BBcAA665f</code></a></li>
+    <li>An SLH-DSA verify costs about 1M gas. The signature is 7,856 bytes.</li>
+  </ul>
+  <p>The hand-off (<code>setProposer(guard)</code>) was queued on the live testnet timelock <a href="https://explorer.testnet.chain.robinhood.com/address/0x66b1B1A92b474AA5c02cea4728ADD1675c439a01" target="_blank" rel="noopener noreferrer"><code>0x66b1B1A92b474AA5c02cea4728ADD1675c439a01</code></a>. Until it executes, the deployer account is still the proposer and can cancel it. Today <code>isGovernancePQLocked()</code> reads false. An earlier demo guard used an older, non-typed digest and is separate from the live timelock.</p>
+
+  <h2>Attribution</h2>
+  <p>The SLH-DSA verifier (<code>SlhDsaVerifier.sol</code>) is adapted from Mortise, which is MIT licensed, and the notice is kept. It was re-tested against NIST ACVP vectors and independent signatures.</p>
+
+  <h2>Decisions</h2>
+  <ul>
+    <li>No "quantum canary" pause switch: it would add pause powers that could freeze funds. Response instead goes through the timelock, and users can always withdraw.</li>
+    <li>Rejected: a STARK wrapped inside Groth16, optimistic verification as the main mechanism, and dual Groth16 + STARK mode.</li>
+    <li>The multi-party trusted-setup ceremony is kept only for the Groth16 pools on Solana/NEAR. The post-quantum pool v2 path is a hash-only STARK and needs no trusted setup.</li>
+  </ul>
+
+  <h2>Not post-quantum yet</h2>
+  <ul>
+    <li>Groth16 over BN254 in the current pools.</li>
+    <li>WorkBond operator statements on the deployed testnet contract, and bond custody (still ECDSA).</li>
+    <li>Notes sent to v1 addresses.</li>
+  </ul>
+  <p>See also <a href="pool-v2.html">pool v2</a> and <a href="contracts.html">contracts and relayer</a>. Source docs in the repository (branch <code>pq/s5-pool-v2</code>): <code>docs/shader-pq-guard.md</code>, <code>docs/note-format-v3.md</code>.</p>
+
+</main>
+<footer>
+  <div>Shader Protocol. Not audited. Devnet/testnet only. No token offered. No mainnet.</div>
+  <nav>
+    <a href="../../index.html">Home</a>
+    <a href="../../terms.html">Terms</a>
+    <a href="../../privacy.html">Privacy</a>
+    <a href="../../index.html#about">About</a>
+    <code>docs/Report a vulnerability</code>
+  </nav>
+</footer>
+</body>
+</html>
