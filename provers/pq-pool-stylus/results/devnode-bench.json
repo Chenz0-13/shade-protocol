@@ -1,0 +1,102 @@
+{
+  "node": "offchainlabs/nitro-node:v3.13.0-b72783f --dev",
+  "chainId": 412346,
+  "addresses": {
+    "programData": "0x1294b86822ff4976BfE136cB06CF43eC7FCF2574",
+    "tablesData": "0xA6E41fFD769491a42A6e5Ce453259b93983a22EF",
+    "solidityVerifier": "0xe1080224B632A93951A7CFA33EeEa9Fd81558b5e",
+    "stylusVerifier": "0x525c2aBA45F66987217323E8a05EA400C65D06DC",
+    "probe": "0x7E32b54800705876d3b5cFbc7d9c226a211F7C1a"
+  },
+  "deploy": {
+    "solidityGas": "4900864",
+    "solidityCodeBytes": 22449,
+    "stylusDeployGas": "7167436",
+    "wasmBytes": 97353,
+    "stylusCodeBytes": 32896,
+    "activateGas": "4730794",
+    "activationDataFeeWei": "102664365155406",
+    "stylusVersion": "3",
+    "initGas": "48304",
+    "initGasCached": "26414",
+    "memoryPages": "17",
+    "inkPrice": "10000"
+  },
+  "measure": {
+    "n1": {
+      "proofBytes": 60613,
+      "solidity": {
+        "returnsTrue": true,
+        "probeOk": true,
+        "innerCallGas": "8764520",
+        "estimateGas": "9802971",
+        "txGasUsed": "9724624",
+        "tx": "0x22f329254e0c13d673cb592f72f823f37d95420f65c1b09f1c31f993001a03b0",
+        "sendErr": null,
+        "calldataBytes": 61508,
+        "tamperedRejected": true
+      },
+      "stylus": {
+        "returnsTrue": true,
+        "probeOk": true,
+        "innerCallGas": "600162",
+        "estimateGas": "1573816",
+        "txGasUsed": "1560266",
+        "tx": "0x75f2d579f30fa31a6dd86bbb905d07bf6616c902ca30aaedec2d8c36cc493910",
+        "sendErr": null,
+        "calldataBytes": 61508,
+        "tamperedRejected": true
+      }
+    },
+    "n2": {
+      "proofBytes": 65653,
+      "solidity": {
+        "returnsTrue": true,
+        "probeOk": true,
+        "innerCallGas": "8946232",
+        "estimateGas": "10073279",
+        "txGasUsed": "9992804",
+        "tx": "0x0f938d08e4d9369a42d1f5518c1dd2346f20c5db51e086b388fb32f52596423f",
+        "sendErr": null,
+        "calldataBytes": 66532,
+        "tamperedRejected": true
+      },
+      "stylus": {
+        "returnsTrue": true,
+        "probeOk": true,
+        "innerCallGas": "609799",
+        "estimateGas": "1670684",
+        "txGasUsed": "1656371",
+        "tx": "0x7fa338a614b8ae8d756cf1891e14feefbc436930b40be46b13212a66828f408c",
+        "sendErr": null,
+        "calldataBytes": 66532,
+        "tamperedRejected": true
+      }
+    },
+    "n32": {
+      "proofBytes": 84447,
+      "solidity": {
+        "returnsTrue": true,
+        "probeOk": true,
+        "innerCallGas": "9955997",
+        "estimateGas": "11384384",
+        "txGasUsed": "11293585",
+        "tx": "0xc961da3777820db00a518bbd04066ddf3c9f15f45645d8ff400cdd3e4eb8aa28",
+        "sendErr": null,
+        "calldataBytes": 85316,
+        "tamperedRejected": true
+      },
+      "stylus": {
+        "returnsTrue": true,
+        "probeOk": true,
+        "innerCallGas": "659415",
+        "estimateGas": "2014019",
+        "txGasUsed": "1997003",
+        "tx": "0xf8ab226096d519460a71efd61e3817b5a3b8db655873a38f04df6ed055e6ce0d",
+        "sendErr": null,
+        "calldataBytes": 85316,
+        "tamperedRejected": true
+      }
+    }
+  }
+}
