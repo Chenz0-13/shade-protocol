@@ -31,3 +31,5 @@ contracts/shade-crypto/fuzz/target/
 contracts/shade-crypto/fuzz/artifacts/
 contracts/shade-crypto/fuzz/corpus/
 
+
+provers/plonky3-spike/target/
