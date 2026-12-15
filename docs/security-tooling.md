@@ -134,6 +134,8 @@ cargo-fuzz 0.13.2 uses nightly `nightly-2026-10-14`. The targets live in `contra
 
 `minimatch` 10.2.6 was overridden to 11.0.13. eslint 10 and typescript-eslint 8 still request `^10.2`, and 10.x has no release that fixes `GHSA-g3hv-75wg-m249` or `GHSA-c859-jr93-m5j4`. 11.0.10 also fixes `GHSA-3924-r96c-gp9w`, which 11.0.8 did not. The 11.0.13 build still exports `Minimatch`, which is what eslint calls.
 
+`semver` 7.8.5 was overridden to 7.8.6. `@typescript-eslint/typescript-estree` requests `^7.7.3`, which includes 7.8.6. 7.8.6 fixes `GHSA-rfgr-cjwv-66j6`, a ReDoS in range parsing. The SDK does not parse untrusted ranges with it.
+
 Semgrep 1.183.0 runs `.semgrep.yml`. The rules forbid `eval`, `new Function`, `tx.origin`, and `delegatecall`. The run on this tree reported no findings. The registry ruleset `p/javascript` is not the CI gate. It is large and the pinned local rules are the ones that match this repository.
 
 OSV-Scanner 2.7.0 (linux amd64 sha256 `160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b`) scans the npm lockfile and the three Cargo lockfiles. The command passes `--config osv-scanner.toml`. Without that flag, 2.7.0 applies the file only to `package-lock.json` and still reports the Cargo advisories. The ignore list is the ids above, each with a reason. A new id fails the job.
