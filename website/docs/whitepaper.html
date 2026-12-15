@@ -1,0 +1,657 @@
+<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><title>Shader Protocol Whitepaper v1 (draft)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><style>@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Oswald:wght@400;500;600&display=swap");
+:root{--bg:#07080a;--bg2:#0d0f12;--ink:#E9ECEF;--muted:#9AA1AA;--dim:#6b727b;--lime:#C6F432;--line:#262a30}
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;min-height:100%;color:var(--muted);font:400 10.4pt/1.62 Inter,system-ui,sans-serif;}
+html{background-color:var(--bg);
+ background-image:
+  url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+  radial-gradient(ellipse 70% 40% at 85% 8%, rgba(120,128,138,.10), transparent 70%),
+  radial-gradient(ellipse 60% 35% at 10% 55%, rgba(110,118,128,.08), transparent 70%),
+  radial-gradient(ellipse 70% 35% at 80% 92%, rgba(198,244,50,.035), transparent 70%);
+ background-repeat:repeat,no-repeat,no-repeat,no-repeat}
+a{color:var(--lime);text-decoration:none}
+em{font-style:normal}
+strong{color:var(--ink);font-weight:600}
+/* ---------- cover ---------- */
+.cover{position:relative;width:210mm;height:297mm;overflow:hidden;break-after:page;background:#050607}
+.cover-bg{position:absolute;inset:0;background:
+  url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+  radial-gradient(ellipse 60% 30% at 25% 20%, rgba(140,148,158,.16), transparent 70%),
+  radial-gradient(ellipse 80% 30% at 20% 80%, rgba(90,96,104,.18), transparent 70%),
+  linear-gradient(180deg,#0b0c0e 0%,#050607 60%,#08090b 100%)}
+.wizard{position:absolute;right:-4mm;top:30mm;height:240mm;width:auto;opacity:.96}
+.topbar{position:absolute;top:0;left:0;right:0;height:24mm;display:flex;align-items:center;gap:4mm;padding:0 16mm;border-bottom:1px solid rgba(255,255,255,.05);background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,.2))}
+.brand{font:500 12pt Oswald,sans-serif;letter-spacing:.18em;color:var(--ink)}
+.pill{margin-left:auto;border:1px solid var(--lime);color:var(--lime);font:500 8pt Inter;letter-spacing:.14em;padding:2.6mm 4mm}
+.cover-main{position:absolute;left:16mm;top:62mm;width:112mm}
+.cover h1{font:600 62pt/0.98 Oswald,sans-serif;text-transform:uppercase;color:#F2F4F6;margin:6mm 0 8mm;letter-spacing:-.005em}
+.cover h1 em,h2 em{color:var(--lime)}
+.lede{text-shadow:0 1px 8px #000,0 0 2px #000;font:300 12.5pt/1.55 Inter;color:#A3AAB3;margin:0 0 10mm;max-width:104mm}
+.btns{display:flex;gap:5mm}
+.btn{display:inline-block;font:500 9pt Inter;letter-spacing:.14em;text-transform:uppercase;padding:4.2mm 7mm}
+.btn.fill{background:var(--lime);color:#0a0b0c}
+.btn.line{border:1px solid #4a4f56;color:var(--ink)}
+.cover-foot{position:absolute;left:16mm;right:16mm;bottom:14mm;display:grid;grid-template-columns:repeat(4,1fr);gap:4mm;border-top:1px solid #23272c;padding-top:5mm;font:400 8.6pt/1.4 Inter;color:#8d949c}
+.cover-foot b{display:block;font:500 7.4pt Inter;letter-spacing:.18em;color:var(--lime);margin-bottom:1.2mm}
+/* ---------- eyebrow ---------- */
+.eyebrow{display:flex;align-items:center;gap:3.5mm;font:500 8.4pt Inter;letter-spacing:.24em;color:var(--lime);text-transform:uppercase}
+.eyebrow .rule{display:inline-block;width:10mm;height:1px;background:var(--lime)}
+/* ---------- flowing pages ---------- */
+table.flow{width:100%;border-collapse:collapse}
+table.flow>thead>tr>td,table.flow>tfoot>tr>td,table.flow>tbody>tr>td{padding:0}
+.runhead{height:20mm;display:flex;align-items:center;gap:3mm;padding:0 16mm;font:500 7.6pt Inter;letter-spacing:.2em;color:#7d848c}
+.runhead .logo{width:16px;height:15px}
+.runhead span:nth-of-type(1){color:var(--ink)}
+.runhead .sep{color:var(--lime)}
+.runhead .r{margin-left:auto;color:var(--lime)}
+.runfoot{height:16mm;display:flex;align-items:center;padding:0 16mm;font:400 7.2pt Inter;letter-spacing:.08em;color:#5d636b}
+main{padding:0 18mm 0 18mm}
+.notice{margin:6mm 0 10mm}
+.sec{margin:0 0 11mm}
+.sec.page-start{break-before:page}
+h2{font:600 30pt/1.04 Oswald,sans-serif;text-transform:uppercase;color:#F2F4F6;margin:4mm 0 6mm;break-after:avoid}
+h3{font:500 13.5pt/1.2 Oswald,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:7mm 0 2.5mm;break-after:avoid}
+h3::before{content:"";display:inline-block;width:2.2mm;height:2.2mm;background:var(--lime);margin-right:2.6mm;vertical-align:.25em}
+p{margin:0 0 3.2mm}
+ul,ol{margin:0 0 3.5mm;padding-left:5mm}
+li{margin:0 0 1.6mm}
+li::marker{color:var(--lime)}
+hr{display:none}
+code{font:400 9pt "JetBrains Mono",ui-monospace,monospace;color:var(--ink);background:#14171a;padding:.2mm 1.2mm}
+.callout{margin:5mm 0;padding:5mm 6mm;border:1px solid var(--lime);background:rgba(198,244,50,.04);color:#B5BBC2;break-inside:avoid}
+.callout.warn{border-left:4px solid var(--lime)}
+.callout p:last-child{margin:0}
+.callout strong{color:var(--lime)}
+table:not(.flow){width:100%;border-collapse:collapse;margin:4mm 0 6mm;font-size:9.2pt;break-inside:avoid}
+table:not(.flow) th{text-align:left;font:500 7.8pt Inter;letter-spacing:.16em;text-transform:uppercase;color:var(--lime);border-bottom:1px solid var(--lime);padding:2.4mm 3mm}
+table:not(.flow) td{border-bottom:1px solid var(--line);padding:2.4mm 3mm;vertical-align:top;color:#B0B6BD}
+table:not(.flow) tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+figure.diagram{margin:6mm 0;padding:6mm;border:1px solid #23272c;background:rgba(10,11,13,.75);break-inside:avoid}
+figure.diagram svg{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:4mm;font:400 8pt Inter;letter-spacing:.06em;color:var(--dim)}
+@media screen{body{max-width:210mm;margin:0 auto;box-shadow:0 0 60px #000}}
+.sechead{break-inside:avoid;break-after:avoid}
+.sechead + *{break-before:avoid}
+.closing{margin:14mm 0 6mm;padding:10mm 10mm 11mm;border:1px solid #2a2e34;background:linear-gradient(135deg,rgba(198,244,50,.06),rgba(10,11,13,.6) 55%);break-inside:avoid}
+.closing h2{font-size:26pt}
+.closing .btns{flex-wrap:wrap;margin-top:6mm}
+
+.closing .btn{padding:4mm 5mm}
+
+code,pre{font-family:JetBrains Mono,ui-monospace,Menlo,Consolas,monospace;font-size:8.6pt}
+pre{background:#0b0c0e;border:1px solid var(--line);padding:3mm 3.5mm;overflow:hidden;white-space:pre-wrap;word-break:break-word;color:#C9CDD2;margin:3mm 0 4mm}
+code{color:var(--lime)}
+.sec pre code{color:#C9CDD2}
+.note{border-left:2px solid var(--lime);padding:.5mm 0 .5mm 3.5mm;margin:3mm 0;color:var(--muted)}
+.sec table td:first-child{white-space:nowrap}
+</style>
+<style>
+/* whitepaper additions */
+@media screen{
+  body{font-size:11pt}
+  .cover,.flow{max-width:210mm;margin-left:auto;margin-right:auto}
+  .flow td{padding-left:14mm;padding-right:14mm}
+}
+.sec table td:first-child{white-space:normal}
+.sec h3{margin-top:5mm}
+.tw{overflow-x:auto}
+blockquote{border-left:2px solid var(--lime);margin:3mm 0;padding:.5mm 0 .5mm 3.5mm;color:var(--muted)}
+blockquote p{margin:0}
+.toc{columns:2;column-gap:10mm;margin:2mm 0 6mm;padding:0;list-style:none}
+.toc li{break-inside:avoid;padding:1mm 0;border-bottom:1px solid var(--line)}
+.toc a{text-decoration:none}
+</style>
+
+
+<body>
+<p class="testnet-banner" style="position:sticky;top:0;z-index:9;margin:0;background:#C6F432;color:#0a0b0c;text-align:center;font:600 12px/1.2 Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;padding:8px 12px">Testnet only, unaudited</p>
+<div class="cover">
+  <div class="cover-bg"></div>
+  <img class="wizard" src="assets/wizard-cover.png" alt="">
+  <header class="topbar"><svg class="logo" viewBox="0 0 40 36" width="30" height="27"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6FF7A"/><stop offset="1" stop-color="#7FA61A"/></linearGradient></defs><path d="M20 1 L39 35 H1 Z" fill="url(#lg)"/></svg><span class="brand">SHADER PROTOCOL</span><span class="pill">WHITEPAPER v1 · DRAFT</span></header>
+  <div class="hero">
+    <div class="eyebrow"><span class="rule"></span>01 // PRIVACY INFRASTRUCTURE</div>
+    <h1>Private<br>by <em>default.</em><br>Verifiable<br>by design.</h1>
+    <p class="lede">Technical whitepaper: the shielded-note system, the post-quantum design, note format v3, the governance guard, pool v2 batched STARK proofs, the relayer, the dark pool and agent allowances. Testnet only, unaudited.</p>
+    <div class="cta"><a class="btn fill" href="../index.html">Home</a><a class="btn line" href="litepaper.html">Read the litepaper</a><a class="btn line" href="WHITEPAPER.md">Markdown</a></div>
+  </div>
+  <div class="stats">
+    <div><div class="k">Status</div><div class="v">Devnet / testnet only</div></div>
+    <div><div class="k">Audit</div><div class="v">Not yet audited</div></div>
+    <div><div class="k">Setup</div><div class="v">Groth16: dev keys · pool v2: no setup</div></div>
+    <div><div class="k">Date</div><div class="v">16 December 2026</div></div>
+  </div>
+</div>
+
+<table class="flow"><thead><tr><td><div class="runhead"><svg class="logo" viewBox="0 0 40 36" width="30" height="27"><defs><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6FF7A"/><stop offset="1" stop-color="#7FA61A"/></linearGradient></defs><path d="M20 1 L39 35 H1 Z" fill="url(#lg2)"/></svg><span>SHADER PROTOCOL</span><span class="sep">//</span><span>WHITEPAPER v1 · DRAFT</span><span class="r">DEVNET · UNAUDITED</span></div></td></tr></thead>
+<tbody><tr><td>
+
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>CONTENTS</div><h2>Contents</h2></div><ul class="toc"><li><a href="#abstract">Abstract</a></li><li><a href="#motivation">Motivation</a></li><li><a href="#system-model">System model</a></li><li><a href="#threat-model">Threat model</a></li><li><a href="#commitments-and-nullifiers">Commitments and nullifiers</a></li><li><a href="#note-format-v3-and-hybrid-x-wing-encryption">Note format v3 and hybrid X-Wing encryption</a></li><li><a href="#groth16-pools-versus-pool-v2">Groth16 pools versus pool v2</a></li><li><a href="#pool-v2">Pool v2</a></li><li><a href="#lamport-248-bit-custody-signature">Lamport 248-bit custody signature</a></li><li><a href="#post-quantum-governance-guard">Post-quantum governance guard</a></li><li><a href="#relayer">Relayer</a></li><li><a href="#dark-pool-and-agent-allowances">Dark pool and agent allowances</a></li><li><a href="#shadr-testnet-contracts">$SHADR testnet contracts</a></li><li><a href="#cross-chain-status">Cross-chain status</a></li><li><a href="#known-limitations">Known limitations</a></li><li><a href="#roadmap">Roadmap</a></li><li><a href="#attribution">Attribution</a></li><li><a href="#references">References</a></li><li><a href="#changelog">Changelog</a></li></ul></section>
+<p>Version 1 (draft) · 16 December 2026</p>
+<blockquote>
+<p><strong>Testnet only, unaudited.</strong> Shader Protocol is experimental software. It has not been independently audited. The Groth16 proving keys are a single-party development setup. No token is offered and there is no token sale. No mainnet deployment exists. Nothing here is financial, legal or tax advice.</p>
+</blockquote>
+<p>The shorter overview is the <a href="litepaper.html">litepaper</a>. Source repository: <a href="https://github.com/Chenz0-13/shade-protocol">https://github.com/Chenz0-13/shade-protocol</a>.</p>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>ABSTRACT</div><h2 id="abstract">Abstract</h2></div>
+<p>Shader Protocol is a shielded-note system for private transfers and dark-pool experiments. Users hold value as commitments in a Merkle tree and spend notes by revealing a nullifier and proving, in zero knowledge, that the note exists and that value is conserved. The first generation of pools proves spends with Groth16 over BN254 and delivers notes with secp256k1 encryption.</p>
+<p>This paper describes the post-quantum work that is live on testnet as of December 2026, and the parts that are only planned. The design goals agreed for that work are: hash-only commitments, hybrid ML-KEM note encryption, and a proof verifier that can be swapped through a timelock, moving to STARKs. On Robinhood Chain testnet (chain id 46630) three pieces are deployed: note format v3 (hybrid X-Wing encryption), the ShaderPQGuard governance guard (ECDSA plus SLH-DSA over EIP-712), and pool v2 (hash-only commitments with batched Plonky3 STARK proofs verified in Solidity). A full 32-withdrawal batch on pool v2 cost about 491k gas per withdrawal on testnet, against about 10.5M per withdrawal in the first pool v2 run. A Rust/Stylus verifier measured about 202k per withdrawal on a local Nitro node and is planned to be swapped in once Stylus activations reopen.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>01 // MOTIVATION</div><h2 id="motivation">Motivation</h2></div>
+<p>Public ledgers make balances, counterparties, order flow and strategy visible to everyone, forever. Shielded pools hide amounts and links between deposits and withdrawals, but they rest on assumptions that a large enough quantum computer would break:</p>
+<ul>
+<li><strong>Groth16 over BN254</strong> relies on pairing and discrete-log assumptions. A quantum attacker could forge proofs.</li>
+<li><strong>secp256k1 note encryption and stealth addresses</strong> can be broken later. Anyone who stores encrypted notes today could read them once discrete logs fall (&quot;harvest now, decrypt later&quot;).</li>
+<li><strong>ECDSA governance and operator keys</strong> could be forged, letting an attacker change parameters or produce false evidence.</li>
+</ul>
+<p>The post-quantum plan therefore replaces curve-based note delivery with a hybrid key encapsulation mechanism, replaces pairing-based proofs on EVM chains with hash-based STARK proofs, and protects governance with a hash-based signature alongside ECDSA.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>02 // SYSTEM MODEL</div><h2 id="system-model">System model</h2></div>
+<ul>
+<li><strong>Notes.</strong> A note is a commitment to a value, secret blinding factors, an owner, an asset and a home chain. The note opening is delivered off-chain to its recipient.</li>
+<li><strong>Pools.</strong> A pool stores a Merkle tree of commitments, a root history and a set of spent nullifiers. A deposit adds a commitment. A spend proves membership of an unspent note and publishes its nullifier.</li>
+<li><strong>Clients.</strong> Keys, note scanning and proving happen on the user&#39;s device.</li>
+<li><strong>Relayer.</strong> An optional service that submits a withdrawal or private send so the payout is not tied to the user&#39;s wallet. It takes its fee from the shielded amount.</li>
+<li><strong>Governance.</strong> On EVM testnet, parameter changes go through <code>ShadrTimelock</code> with a hard-coded 14-day delay.</li>
+<li><strong>Dark pool.</strong> An operator matcher for sealed orders (Section 10).</li>
+</ul>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>03 // THREAT MODEL</div><h2 id="threat-model">Threat model</h2></div>
+<table>
+<thead>
+<tr>
+<th>Adversary</th>
+<th>Capability</th>
+<th>What protects against it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Chain observer</td>
+<td>Sees all transactions, commitments, nullifiers and ciphertexts</td>
+<td>Commitments hide values; proofs reveal no witness; note encryption hides openings</td>
+</tr>
+<tr>
+<td>Quantum attacker (future)</td>
+<td>Breaks discrete logs and pairings; runs Grover search</td>
+<td>Hybrid X-Wing note delivery; hash-based pool v2 proofs; SLH-DSA governance signatures; 248-bit Lamport messages</td>
+</tr>
+<tr>
+<td>Setup holder (Groth16)</td>
+<td>Anyone who kept the single-party development setup parameters can forge Groth16 proofs</td>
+<td>Testnet only. A multi-party ceremony applies only to the Groth16 pools on Solana/NEAR. Pool v2 needs no trusted setup</td>
+</tr>
+<tr>
+<td>Relayer or batch builder</td>
+<td>Sees requests it relays; in pool v2, sees spends inside a batch it proves</td>
+<td>Payout binding; solo batch escape hatch</td>
+</tr>
+<tr>
+<td>Dark-pool operator</td>
+<td>Opens sealed orders</td>
+<td>Custody fix: orders carry no spending key; traders prove their own legs</td>
+</tr>
+<tr>
+<td>Governance key holder</td>
+<td>Can queue parameter changes</td>
+<td>14-day timelock; PQ guard requires two signature types</td>
+</tr>
+</tbody></table>
+<p>Out of scope: network-level metadata (IP addresses, timing), endpoint compromise, and loss of a user&#39;s spending key.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>04 // COMMITMENTS AND NULLIFIERS</div><h2 id="commitments-and-nullifiers">Commitments and nullifiers</h2></div>
+<h3>4.1 Groth16 pools (note format v2 openings)</h3>
+<pre><code>assetTag   = Poseidon(7, assetId)
+chainTag   = Poseidon(9, chainHome)
+packed     = Poseidon(assetTag, chainTag)
+commitment = Poseidon(1, value, blinding, rho, owner, packed)
+nullifier  = Poseidon(2, spendingKey, commitment, leafIndex)
+rhoOut     = Poseidon(6, nullifier, outputIndex)
+</code></pre>
+<p>The nullifier is bound to the commitment and the leaf index, so two notes that reuse <code>rho</code> do not share a nullifier. <code>extDataHash</code> binds recipient, relayer, fee, pool and chain; the contract recomputes it from the call it executes.</p>
+<h3>4.2 Pool v2 (hash-only)</h3>
+<p>Pool v2 uses Poseidon2 over the small field KoalaBear. A withdrawal note is <code>cm = P(TAG_CM, v_in, rho, own)</code>, with <code>own = C(npk, auth_pk)</code>, where <code>(npk, nf) = P(TAG_KEY, nk)</code>. The tree is depth 20. All commitments are hashes; no curve points are used.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>05 // NOTE FORMAT V3 AND HYBRID X-WING ENCRYPTION</div><h2 id="note-format-v3-and-hybrid-x-wing-encryption">Note format v3 and hybrid X-Wing encryption</h2></div>
+<p>Note format v3 changes only how a note opening is delivered. Commitments, nullifiers and circuits are unchanged, and no contract stores or parses the envelope, so v3 changes no gas cost and needs no redeploy.</p>
+<p>Envelope layout:</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>1</td>
+<td>version = 0x03</td>
+</tr>
+<tr>
+<td>1</td>
+<td>1</td>
+<td>scheme = 0x01 (X-Wing, HKDF-SHA-256, AES-256-GCM)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>16</td>
+<td>detection tag</td>
+</tr>
+<tr>
+<td>18</td>
+<td>1120</td>
+<td>X-Wing ciphertext (ML-KEM-768 ciphertext 1088 bytes, X25519 ephemeral 32 bytes)</td>
+</tr>
+<tr>
+<td>1138</td>
+<td>12</td>
+<td>AES-GCM IV</td>
+</tr>
+<tr>
+<td>1150</td>
+<td>16</td>
+<td>AES-GCM tag</td>
+</tr>
+<tr>
+<td>1166</td>
+<td>n</td>
+<td>encrypted note plaintext</td>
+</tr>
+</tbody></table>
+<p>With <code>ss</code> the X-Wing shared secret and <code>ct</code> the X-Wing ciphertext:</p>
+<pre><code>salt = SHA-256(&quot;shade.note.v3.salt&quot;)
+tag  = HKDF-SHA-256(ss, salt, &quot;shade.note.v3.tag|&quot; || ct, 16)
+key  = HKDF-SHA-256(ss, salt, &quot;shade.note.v3.key|&quot; || ct, 32)
+aad  = header (bytes 0..17) || noteAad(commitment)
+</code></pre>
+<ul>
+<li><strong>Hybrid security.</strong> A stored note stays private while either ML-KEM-768 or X25519 holds.</li>
+<li><strong>Recipient detection.</strong> Format 3 drops the curve stealth point. The recipient decapsulates, recomputes the tag and compares it in constant time. Tags are fresh per note.</li>
+<li><strong>Key derivation.</strong> The post-quantum viewing key is derived from the spending key (or a random seed), never from a curve secret whose public key is published.</li>
+<li><strong>Addresses.</strong> Address v2 adds the 1,216-byte post-quantum public key. v1 addresses still parse.</li>
+<li><strong>Default and downgrade path.</strong> With the default &quot;auto&quot; setting, recipients with a v2 address get v3, and older v1 addresses get format 1 (secp256k1 ECDH). A sender who needs post-quantum protection must require format 3, which errors rather than falling back.</li>
+<li><strong>Size.</strong> A typical envelope grows from about 271 bytes to about 1,376 bytes. Scanning a note not addressed to you took 1.8–1.9 ms in v3 against 2.8–3.1 ms in format 1, in the repository&#39;s JavaScript measurement.</li>
+<li><strong>Not covered.</strong> Regulator disclosures and dark-pool order sealing still use their existing schemes.</li>
+<li><strong>Testing.</strong> ML-KEM-768 vectors from NIST ACVP and the X-Wing draft vectors are checked in tests.</li>
+</ul>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>06 // GROTH16 POOLS VERSUS POOL V2</div><h2 id="groth16-pools-versus-pool-v2">Groth16 pools versus pool v2</h2></div>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Groth16 pools</th>
+<th>Pool v2</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Proof system</td>
+<td>Groth16 over BN254</td>
+<td>Plonky3 STARK, hash-based</td>
+</tr>
+<tr>
+<td>Trusted setup</td>
+<td>Yes; single-party development setup today</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Commitments</td>
+<td>Poseidon</td>
+<td>Poseidon2 over KoalaBear</td>
+</tr>
+<tr>
+<td>Quantum resistance of proofs</td>
+<td>No</td>
+<td>Hash-based</td>
+</tr>
+<tr>
+<td>Batching</td>
+<td>One proof per spend</td>
+<td>Up to 32 items per proof</td>
+</tr>
+<tr>
+<td>Chains</td>
+<td>Solana devnet, Robinhood testnet, Elysium testnet, NEAR testnet</td>
+<td>Robinhood testnet (EVM); HyperEVM and Base planned</td>
+</tr>
+</tbody></table>
+<p>The current Groth16 pools remain the pools used by the testnet app. Pool v2 is a separate deployment.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>07 // POOL V2</div><h2 id="pool-v2">Pool v2</h2></div>
+<p>Pool v2 is live on Robinhood Chain testnet (46630):</p>
+<table>
+<thead>
+<tr>
+<th>Contract</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ShadePoolV2</td>
+<td><code>0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8</code></td>
+</tr>
+<tr>
+<td>PoolStarkVerifier (Solidity)</td>
+<td><code>0x4d460aFf9fFA66604eDdC47E6D037160fEc12dc9</code></td>
+</tr>
+</tbody></table>
+<h3>7.1 What a batch proves</h3>
+<p>Each item is a withdrawal or a deposit, in a power-of-two number of items.</p>
+<ul>
+<li><strong>Withdrawal.</strong> The input note is a leaf under the old root; a Lamport one-time signature under the note&#39;s key signs the payout details and the change note; <code>v_in = v_out + amount</code> with all values below 2^28 units; the change note is appended.</li>
+<li><strong>Deposit.</strong> The amount is appended as a new note; zero-amount deposits are padding.</li>
+<li><strong>Record chain.</strong> Each item extends a hash chain over its record. Public values (25): old root, new root, starting leaf index, final chain.</li>
+</ul>
+<h3>7.2 Contract checks</h3>
+<p><code>submitBatch</code> is permissionless. It checks the item count (power of two, at most <code>maxBatchItems</code> ≤ 32), proof size (at most 120,000 bytes) and shape, recomputes the record chain, and checks the old root and leaf count. It then checks the STARK proof, rejects reused nullifiers, enforces deposit queue order, checks fee ≤ value and the per-epoch withdrawal cap, and pays out. Payouts use a 50k-gas call and fall back to a claimable balance.</p>
+<p>Each withdrawal&#39;s external data (recipient, relayer, fee, chain id, pool) is bound through <code>keccak256(chainid, pool, recipient, relayer, fee)</code>.</p>
+<h3>7.3 STARK parameters and security</h3>
+<p>The Solidity verifier re-runs the Plonky3 Keccak transcript, evaluates 502 AIR constraints from a compiled register program at the out-of-domain point, checks the quotient, and runs FRI.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Field</td>
+<td>KoalaBear, degree-5 extension for challenges</td>
+</tr>
+<tr>
+<td>log_blowup</td>
+<td>7 (blowup 128)</td>
+</tr>
+<tr>
+<td>Queries</td>
+<td>22</td>
+</tr>
+<tr>
+<td>Query proof-of-work (grinding)</td>
+<td>28 bits</td>
+</tr>
+<tr>
+<td>FRI arity</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Estimated security</td>
+<td>about 105 bits (proven-style)</td>
+</tr>
+</tbody></table>
+<p>The earlier setting (blowup 64, 28 queries, 20 bits) gave about 104 bits. Proofs were made smaller because the testnet sequencer silently drops transactions larger than about 95 KB: the 32-item proof was about 101 KB and is now 84–86 KB, so a whole batch call is about 90 KB.</p>
+<h3>7.4 Batching, caps and the solo escape hatch</h3>
+<ul>
+<li><strong>Batch cap.</strong> 32 items (<code>ShadePoolV2.MAX_BATCH</code>). 64 items would leave no margin under the 128 KiB transaction limit.</li>
+<li><strong>Caps set by the timelock.</strong> Maximum batch size, per-epoch (daily) withdrawal cap, TVL cap and exit bond. Testnet caps are tiny.</li>
+<li><strong>Verifier slot.</strong> Only governance can change the verifier, through the 14-day timelock, after initialisation is locked.</li>
+<li><strong>Solo escape hatch.</strong> Anyone can submit a batch, including a batch of one with their own proof. A bonded exit request gives a requester&#39;s own batch priority for a limited window; an unfulfilled request expires and its bond stays in the pool.</li>
+</ul>
+<p><strong>Privacy tradeoff.</strong> Without recursion, whoever builds a batch proof sees the spend witnesses in that batch. The owner&#39;s signature stops the builder from redirecting the payout, changing the fee or stealing the change note, but the builder learns which note is spent and its value. Privacy holds against the chain but not against the batch builder; the solo batch avoids that. A recursive aggregator is a later upgrade.</p>
+<h3>7.5 Measured gas</h3>
+<table>
+<thead>
+<tr>
+<th>Run</th>
+<th>Batch</th>
+<th>Gas</th>
+<th>Per withdrawal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>First testnet run</td>
+<td>2 withdrawals</td>
+<td>21,086,289</td>
+<td>about 10.5M</td>
+</tr>
+<tr>
+<td>Optimised testnet run, Solidity verifier</td>
+<td>32 withdrawals</td>
+<td>15,720,951</td>
+<td>about 491k</td>
+</tr>
+<tr>
+<td>Optimised testnet run, Solidity verifier</td>
+<td>32 deposits</td>
+<td>14,677,953</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Local Nitro node, full pool, Solidity verifier</td>
+<td>32 withdrawals</td>
+<td>15,747,581</td>
+<td>about 492k</td>
+</tr>
+<tr>
+<td>Local Nitro node, full pool, Stylus verifier</td>
+<td>32 withdrawals</td>
+<td>6,479,881</td>
+<td>about 202k</td>
+</tr>
+</tbody></table>
+<p>Optimisations included a raw-bytecode Poseidon2 permutation, a Yul record chain, verifier hot-path rewrites and a 64-coefficient final FRI polynomial. With Stylus, calldata (about 1.3M) and the record chain (about 3.1M for 32 records) dominate.</p>
+<h3>7.6 Stylus path (planned)</h3>
+<p><code>provers/pq-pool-stylus</code> is a no_std Rust port of the reference verifier with the same <code>verifyBatch(bytes,uint256[25])</code> interface and proof encoding. Stylus activations are paused chain-wide (ArbWasm activation gas set to 2^64−1), and activation still reverted on Robinhood testnet on 15 Dec 2026. Planned once activations reopen: deploy and activate the Stylus verifier, test it against the fixtures and testnet proofs, then queue the verifier swap on the timelock and wait 14 days. The pool does not change.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>08 // LAMPORT 248-BIT CUSTODY SIGNATURE</div><h2 id="lamport-248-bit-custody-signature">Lamport 248-bit custody signature</h2></div>
+<p>Each pool v2 note carries a one-time key, and the circuit verifies the owner&#39;s Lamport one-time signature over the payout details and the change commitment. The signed message is 248 bits (8 limbs of 31 bits). Second-preimage security on the message hash is about 248-bit classical and about 124-bit against a quantum attacker (Grover), above the 100-bit post-quantum target. The earlier 124-bit message (about 62-bit post-quantum) is retired. Each key signs once, and a note is spent once, so keys are never reused.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>09 // POST-QUANTUM GOVERNANCE GUARD</div><h2 id="post-quantum-governance-guard">Post-quantum governance guard</h2></div>
+<table>
+<thead>
+<tr>
+<th>Contract</th>
+<th>Address (Robinhood testnet, 46630)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ShaderPQGuard (EIP-712, version &quot;2&quot;)</td>
+<td><code>0x592a2a2f2C868eccf7A3641E30A018Ee3e130348</code></td>
+</tr>
+<tr>
+<td>ShaderPQStatus</td>
+<td><code>0xb1521c3729626015FeCCEd11bf437a0BBcAA665f</code></td>
+</tr>
+<tr>
+<td>ShadrTimelock</td>
+<td><code>0x66b1B1A92b474AA5c02cea4728ADD1675c439a01</code></td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>Hybrid authorisation.</strong> The guard is meant to hold the timelock&#39;s proposer role. Every queue, cancel or renounce needs an ECDSA signature and an SLH-DSA-SHA2-128s (FIPS 205) signature over one EIP-712 digest. Because the digest is EIP-712, the ECDSA half can come from a hardware wallet that shows the target, call data, nonce and deadline.</li>
+<li><strong>Scope.</strong> The guard&#39;s only target is the timelock. Keys and verifier change only through the 14-day timelock, need proof of possession, and a post-quantum key is never reinstalled.</li>
+<li><strong>Status.</strong> <code>ShaderPQStatus</code> lets anyone read the posture. Today <code>isGovernancePQLocked()</code> reads false for the live timelock.</li>
+<li><strong>Cost.</strong> An SLH-DSA verify costs about 1M gas; the signature is 7,856 bytes. A guard execution including the timelock queue used 1,266,118 gas on testnet.</li>
+<li><strong>Hand-off (queued).</strong> <code>setProposer(guard)</code> was queued on the live testnet timelock. It is executable by anyone from 29 Dec 2026, 07:51 UTC (5:51 PM AEST) until 12 Jan 2027, 07:51 UTC; after that it goes stale and must be queued again. Until it executes, the deployer account remains proposer and can cancel it.</li>
+<li><strong>Attribution.</strong> The SLH-DSA verifier is adapted from Mortise (MIT licence); see Section 16.</li>
+<li><strong>No quantum canary.</strong> A pause switch triggered by quantum-computer reports was rejected, because it would add pause powers that could freeze funds. Responses go through the timelock, and users can always withdraw.</li>
+</ul>
+<p><strong>WorkBond operator evidence.</strong> Hybrid (ECDSA plus SLH-DSA) attestor statements and on-chain relay commitments exist in source, but the deployed testnet WorkBond predates them and needs a redeploy. Bond custody is still ECDSA.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>10 // RELAYER</div><h2 id="relayer">Relayer</h2></div>
+<p>The testnet relayer submits a shielded withdrawal or private send so the user does not pay gas from their own wallet. The fee comes out of the shielded amount, and the pool pays that fee to the relayer address bound in the proof.</p>
+<ul>
+<li><strong>Permanent address.</strong> <a href="https://relayer.shaderprotocol.xyz">https://relayer.shaderprotocol.xyz</a>, served through a Cloudflare named tunnel.</li>
+<li><strong>Storage.</strong> Neon Postgres keeps the job log (<code>relay_jobs</code>) and the note index (<code>note_index</code>). Database logging fails open: if the database is unavailable, relaying continues.</li>
+<li><strong>Checks.</strong> The service verifies the proof with the pinned verification key, simulates the pool call, refuses when gas is above the fee or the gas-price cap, and limits body size and relays per minute. It does not log note secrets, proofs or IP addresses.</li>
+<li><strong>API.</strong> <code>GET /v1/info</code>, <code>POST /v1/relay</code>, <code>GET /v1/status/:id</code>.</li>
+<li><strong>Chains.</strong> Accepting on Robinhood Chain testnet (46630) and Elysium testnet (99801). HyperEVM testnet and Base Sepolia are turned off.</li>
+</ul>
+<p>The relayer improves unlinkability between a payout and the user&#39;s wallet, but it sees the requests it relays. It is not a mixer for network metadata.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>11 // DARK POOL AND AGENT ALLOWANCES</div><h2 id="dark-pool-and-agent-allowances">Dark pool and agent allowances</h2></div>
+<h3>11.1 Dark pool and the custody fix</h3>
+<p>The dark pool is an operator matcher. Orders are sealed to the operator, who opens them to match buys against sells.</p>
+<p><strong>Before the fix,</strong> orders sealed to the operator carried the trader&#39;s spending key, and the operator proved both settlement spends, so it could spend any escrow.</p>
+<p><strong>After the fix:</strong></p>
+<ul>
+<li>Orders never carry the spending key. Sealing or opening an order that carries one is refused.</li>
+<li>Matching returns one settlement leg per side. Each trader checks the leg against their own order (fill within size, price within range, correct payment and change) and proves their own spend.</li>
+<li>The operator checks both legs&#39; proofs and output openings and applies both legs together. A match whose other side never answers can be cancelled.</li>
+</ul>
+<p><strong>Remaining limits:</strong></p>
+<ul>
+<li>The operator still sees order details: price, size and counterparties.</li>
+<li>Settlement is not atomic on a real chain. A published honest leg could pay without being paid, so both legs need one pair-settlement verifier call (or an escrow that releases only on both). Not built.</li>
+<li>Anyone who learns an escrow opening can reserve the order until the match is cancelled, but cannot spend it.</li>
+</ul>
+<h3>11.2 Agent allowance v2</h3>
+<ul>
+<li><strong>New public inputs:</strong> <code>payeeHash</code> and <code>changeCommitment</code>.</li>
+<li><strong>Payee binding.</strong> <code>payeeHash = Poseidon(11, payeeLo, payeeHi, resourceHash)</code>, recomputed in-circuit. A verifier computes it from its own address and the resource it charges for, so an intercepted proof cannot be redeemed by anyone else.</li>
+<li><strong>Change note.</strong> The new note holds <code>value - amount</code> and <code>cap - amount</code> with the same expiry, owner, asset and chain. Version 1 burned the remainder.</li>
+<li><strong>Constraints.</strong> 16,348 to 19,780.</li>
+<li><strong>Checks.</strong> Unit tests, 51 malicious-prover mutations rejected, circomspect clean, and a one-off Groth16 check where swapping the payee or tampering with the change commitment fails.</li>
+<li><strong>Open.</strong> No on-chain allowance verifier or contract exists yet.</li>
+</ul>
+<h3>11.3 Agentic DeFi (design only)</h3>
+<p>The design lets an agent act for a user within limits without holding the spending key: the agent holds a delegated allowance note, each action is a payee- and resource-bound spend, and policy can include an allowed-payee set and per-epoch cap. Nothing is built: no agent vault, no on-chain allowance verifier, no pair-settlement verifier, no post-quantum versions.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>12 // $SHADR TESTNET CONTRACTS</div><h2 id="shadr-testnet-contracts">$SHADR testnet contracts</h2></div>
+<p>The $SHADR &quot;Proof of Cover&quot; contracts are deployed on Robinhood Chain testnet (46630) only, holding valueless test tokens. <strong>No token is offered, there is no token sale, and nothing here is an offer of a security.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Contract</th>
+<th>Role</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ShadrToken</td>
+<td>Fixed 1,000,000,000 supply minted once; no mint, owner, pause or upgrade</td>
+<td><code>0xd84eEE652dEE82e9BCE19bBAA18BAE5DA3C0fa9E</code></td>
+</tr>
+<tr>
+<td>ShadrTimelock</td>
+<td>Only way to change parameters; 14-day delay</td>
+<td><code>0x66b1B1A92b474AA5c02cea4728ADD1675c439a01</code></td>
+</tr>
+<tr>
+<td>CoverLedger</td>
+<td>Per-pool cover accounting without an oracle</td>
+<td><code>0x07B9a8db6f8cD9EE97b27d33F3Cf648f722F8674</code></td>
+</tr>
+<tr>
+<td>FeeRouter</td>
+<td>Holds fee parameters and splits pool fees</td>
+<td><code>0x5262A9E096F206928ffd06BA988096b847b9A9Ca</code></td>
+</tr>
+<tr>
+<td>WorkBond</td>
+<td>Bonds for relayers, attestors and curators; slashed on proven faults</td>
+<td><code>0x622CB1860d8e9D1E7F90D5Bc550e5BC2cca9b133</code></td>
+</tr>
+<tr>
+<td>CoverNoteMinter</td>
+<td>Contract side of cover accrual and redemption</td>
+<td><code>0xef25fC3bfFb73a3f4BaC0a4e41321a06F26a4AE9</code></td>
+</tr>
+</tbody></table>
+<p>The cover verifiers reject everything until the cover circuits exist, so nothing can be minted from the cover rails yet.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>13 // CROSS-CHAIN STATUS</div><h2 id="cross-chain-status">Cross-chain status</h2></div>
+<table>
+<thead>
+<tr>
+<th>Chain</th>
+<th>Status (December 2026)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Robinhood Chain testnet (46630)</td>
+<td>Groth16 pool, pool v2, PQ guard and $SHADR contracts deployed</td>
+</tr>
+<tr>
+<td>Kinetiq Elysium testnet (99801)</td>
+<td>Groth16 pool deployed</td>
+</tr>
+<tr>
+<td>Solana devnet</td>
+<td>Groth16 pool deployed; stays on Groth16, labelled not post-quantum</td>
+</tr>
+<tr>
+<td>NEAR testnet</td>
+<td>Pool deployed; stays on Groth16, labelled not post-quantum</td>
+</tr>
+<tr>
+<td>HyperEVM testnet (998)</td>
+<td>Not deployed; pool v2 and guard planned</td>
+</tr>
+<tr>
+<td>Base Sepolia (84532)</td>
+<td>Not deployed; pool v2 and guard planned</td>
+</tr>
+<tr>
+<td>Canton</td>
+<td>2-of-N attestation, not a proof verifier</td>
+</tr>
+</tbody></table>
+<p>Note format v3 is off-chain delivery and works on every chain. The guard and pool v2 are EVM contracts. Stylus is specific to Arbitrum-based chains such as Robinhood. Private cross-chain teleport (two transports must agree, with per-epoch caps) is in development; message transports are stubs.</p>
+<p>Naming a chain is an engineering target. Shader Protocol has no partnership with any of them.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>14 // KNOWN LIMITATIONS</div><h2 id="known-limitations">Known limitations</h2></div>
+<ul>
+<li>Not audited. Testnet only.</li>
+<li>Groth16 keys come from a single-party development setup. Anyone who kept the intermediate parameters can forge Groth16 proofs.</li>
+<li>The current Groth16 pools are not post-quantum. Solana and NEAR stay on Groth16 for now.</li>
+<li>Notes sent to v1 addresses use format 1 and are not post-quantum protected.</li>
+<li>Governance is not yet post-quantum locked: the hand-off is queued, not executed.</li>
+<li>Pool v2 batch builders see the spends in their batch, unless a user submits a solo batch.</li>
+<li>Pool v2 security is estimated (about 105 bits); the verifier is unaudited.</li>
+<li>The dark-pool operator sees order details, and on-chain settlement is not atomic.</li>
+<li>No on-chain allowance verifier exists.</li>
+<li>The deployed testnet WorkBond lacks the hybrid operator-evidence paths; bond custody is ECDSA.</li>
+<li>Zero-knowledge KYC proofs are not implemented.</li>
+</ul>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>15 // ROADMAP</div><h2 id="roadmap">Roadmap</h2></div>
+<p>No dates are promised, except the queued timelock hand-off, which is on-chain.</p>
+<ol>
+<li><strong>Now.</strong> Testnet pools, app and permanent relayer; note v3, PQ guard and pool v2 live on Robinhood testnet.</li>
+<li><strong>Next.</strong> Execute the guard hand-off (from 29 Dec 2026). Swap in the Stylus verifier once activations reopen (planned). Extend pool v2 and the guard to HyperEVM and Base testnets (planned). Atomic dark-pool settlement and an on-chain allowance verifier (not built). Recursive aggregation for pool v2 (research).</li>
+<li><strong>Ceremony (Groth16 pools on Solana/NEAR only).</strong> Multi-party trusted setup for the Groth16 pools that stay on Solana and NEAR. Not started. The EVM pool v2 path is a hash-only STARK and needs no trusted setup.</li>
+<li><strong>Independent audit.</strong> Not started.</li>
+<li><strong>Guarded beta with caps.</strong> Only after the audit (and, for the Groth16 pools on Solana/NEAR, the ceremony). Not promised.</li>
+</ol>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>16 // ATTRIBUTION</div><h2 id="attribution">Attribution</h2></div>
+<p>The SLH-DSA verifier (<code>contracts/evm/src/pq/SlhDsaVerifier.sol</code>) is adapted from Mortise (<a href="https://github.com/mortiseagentvault/mortise">https://github.com/mortiseagentvault/mortise</a>), MIT License, Copyright (c) 2026 Mortise. The notice is kept in the source file. It was re-tested against NIST ACVP vectors and independent signatures. The repository&#39;s original code is MIT licensed; <code>circomlib</code> and <code>snarkjs</code> are GPL-3.0.</p>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>17 // REFERENCES</div><h2 id="references">References</h2></div>
+<p>Repository documents (development branches): <code>docs/note-format-v2.md</code>, <code>docs/note-format-v3.md</code>, <code>docs/shader-pq-guard.md</code>, <code>docs/pq-pool-v2-circuit.md</code>, <code>docs/pq-pool-v2-contracts.md</code>, <code>docs/pq-pool-v2-m1-stylus.md</code>, <code>docs/pq-ws4-ws5.md</code>, <code>docs/shadr-contracts.md</code>, <code>docs/ceremony.md</code>, <code>relayer/README.md</code>.</p>
+<p>Standards and external projects:</p>
+<ul>
+<li>NIST FIPS 203, Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM).</li>
+<li>NIST FIPS 205, Stateless Hash-Based Digital Signature Standard (SLH-DSA).</li>
+<li>X-Wing: general-purpose hybrid post-quantum KEM (draft-connolly-cfrg-xwing-kem).</li>
+<li>EIP-712, typed structured data hashing and signing; EIP-5267, retrieval of EIP-712 domain.</li>
+<li>Plonky3, <a href="https://github.com/Plonky3/Plonky3">https://github.com/Plonky3/Plonky3</a>.</li>
+<li>Mortise, <a href="https://github.com/mortiseagentvault/mortise">https://github.com/mortiseagentvault/mortise</a> (MIT).</li>
+</ul>
+</section>
+<section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>CHANGELOG</div><h2 id="changelog">Changelog</h2></div>
+<table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Date</th>
+<th>Changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>v1 (draft)</td>
+<td>16 December 2026</td>
+<td>First whitepaper: post-quantum plan and testnet status, pool v2, PQ guard, relayer, dark pool and allowances, $SHADR testnet contracts.</td>
+</tr>
+</tbody></table>
+
+</section>
+<section class="closing"><p class="foot">Shader Protocol Whitepaper v1 (draft) · 16 December 2026 · Testnet only, unaudited · No mainnet · No token offered · No token sale · No partnerships claimed</p></section>
+
+</td></tr></tbody></table>
+</body>
+
+</html>
