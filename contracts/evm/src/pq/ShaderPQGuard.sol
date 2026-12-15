@@ -16,13 +16,18 @@ import {IPqSigVerifier} from "./IPqSigVerifier.sol";
 ///    full 14-day delay. The new PQ key must prove possession, and no PQ key is ever installed twice.
 ///  - Anyone may submit a signed action (a relayer can pay gas); the digest binds chain, guard, target, data,
 ///    nonce and deadline, so it cannot be replayed or redirected.
+///  - Both keys sign one EIP-712 typed-data digest (domain "ShaderPQGuard", version "2", chainId, this contract), so
+///    a hardware wallet can show the action through eth_signTypedData_v4 instead of signing an opaque hash.
 /// UNAUDITED testnet prototype.
 contract ShaderPQGuard {
-    bytes32 public constant ACTION_TYPEHASH = keccak256(
-        "PQGuardAction(uint256 chainId,address guard,address target,bytes32 dataHash,uint256 nonce,uint256 deadline)"
-    );
+    bytes32 public constant DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 private constant NAME_HASH = keccak256("ShaderPQGuard");
+    bytes32 private constant VERSION_HASH = keccak256("2");
+    bytes32 public constant ACTION_TYPEHASH =
+        keccak256("PQGuardAction(address target,bytes data,uint256 nonce,uint256 deadline)");
     bytes32 public constant KEY_PROOF_TYPEHASH =
-        keccak256("PQGuardKeyProof(uint256 chainId,address guard,address ecdsaKey,bytes32 pqKeyHash,address verifier)");
+        keccak256("PQGuardKeyProof(address ecdsaKey,bytes pqPublicKey,address verifier)");
     bytes public constant ACTION_CONTEXT = "shader/pq-guard/action/v1";
     bytes public constant KEY_PROOF_CONTEXT = "shader/pq-guard/key-proof/v1";
     uint256 private constant HALF_N = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
@@ -62,22 +67,44 @@ contract ShaderPQGuard {
         _install(ecdsaKey_, verifier_, pqPublicKey_, keyProof_);
     }
 
-    /// @notice The digest both keys sign for an action.
-    function actionDigest(bytes calldata data, uint256 nonce_, uint256 deadline) public view returns (bytes32) {
-        return keccak256(
-            abi.encode(ACTION_TYPEHASH, block.chainid, address(this), timelock, keccak256(data), nonce_, deadline)
-        );
+    /// @notice EIP-712 domain separator. Recomputed on every call so a chain split cannot reuse signatures.
+    function domainSeparator() public view returns (bytes32) {
+        return keccak256(abi.encode(DOMAIN_TYPEHASH, NAME_HASH, VERSION_HASH, block.chainid, address(this)));
     }
 
-    /// @notice The digest a new PQ key signs to prove its holder has it.
+    /// @notice EIP-5267: lets wallets read the domain they must sign under.
+    function eip712Domain()
+        external
+        view
+        returns (
+            bytes1 fields,
+            string memory name,
+            string memory version,
+            uint256 chainId,
+            address verifyingContract,
+            bytes32 salt,
+            uint256[] memory extensions
+        )
+    {
+        return (hex"0f", "ShaderPQGuard", "2", block.chainid, address(this), bytes32(0), new uint256[](0));
+    }
+
+    /// @notice The EIP-712 digest both keys sign for an action: PQGuardAction(target = timelock, data, nonce, deadline).
+    function actionDigest(bytes calldata data, uint256 nonce_, uint256 deadline) public view returns (bytes32) {
+        return _typed(keccak256(abi.encode(ACTION_TYPEHASH, timelock, keccak256(data), nonce_, deadline)));
+    }
+
+    /// @notice The EIP-712 digest a new PQ key signs to prove its holder has it.
     function keyProofDigest(address ecdsaKey_, bytes memory pqPublicKey_, address verifier_)
         public
         view
         returns (bytes32)
     {
-        return keccak256(
-            abi.encode(KEY_PROOF_TYPEHASH, block.chainid, address(this), ecdsaKey_, keccak256(pqPublicKey_), verifier_)
-        );
+        return _typed(keccak256(abi.encode(KEY_PROOF_TYPEHASH, ecdsaKey_, keccak256(pqPublicKey_), verifier_)));
+    }
+
+    function _typed(bytes32 structHash) private view returns (bytes32) {
+        return keccak256(abi.encodePacked(hex"1901", domainSeparator(), structHash));
     }
 
     /// @notice Run one call on the timelock (queue, cancel or renounce), authorised by both keys.
@@ -128,8 +155,7 @@ contract ShaderPQGuard {
         emit KeysInstalled(ecdsaKey_, address(verifier_), keyHash);
     }
 
-    /// EIP-191 personal-sign style is avoided on purpose: the ECDSA key signs the raw digest (eth_sign of the hash
-    /// is not used), with low-s enforced (EIP-2).
+    /// The ECDSA key signs the EIP-712 digest (eth_signTypedData_v4), with low-s enforced (EIP-2).
     function _recover(bytes32 digest, bytes calldata sig) private pure returns (address signer) {
         if (sig.length != 65) revert BadEcdsaSignature();
         bytes32 r = bytes32(sig[0:32]);
