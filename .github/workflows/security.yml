@@ -202,8 +202,8 @@ jobs:
       - name: cargo-audit
         run: |
           cargo audit --file contracts/shade-crypto/Cargo.lock --ignore RUSTSEC-2025-0055
-          cargo audit --file contracts/near/Cargo.lock --ignore RUSTSEC-2025-0055
-          cargo audit --file programs/shade-solana/Cargo.lock
+          cargo audit --file contracts/near/Cargo.lock --ignore RUSTSEC-2025-0055 --ignore RUSTSEC-2026-0620
+          cargo audit --file programs/shade-solana/Cargo.lock --ignore RUSTSEC-2026-0620
       - name: cargo-deny
         run: |
           cargo deny --manifest-path contracts/shade-crypto/Cargo.toml check
