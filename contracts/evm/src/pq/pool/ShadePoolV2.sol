@@ -13,9 +13,14 @@ import {PoolRecordHasher} from "./PoolRecordHasher.sol";
 /// - Verifier slot: swappable only by the governance timelock (14-day delay) after initialization, so the Stylus
 ///   verifier can replace the Solidity one once Stylus activations reopen.
 /// - Per-pool caps: batch size (proof size stays under the 128 KiB txpool limit), per-epoch withdrawals, TVL.
+/// - Deposit queue: the circuit inserts cm_out = Poseidon2(note), so a commitment with no opening can never be
+///   proved. The owner can cancel for a full refund. Once a queued deposit is older than DEPOSIT_TTL, a batch
+///   refunds it when the next deposit record does not match, and anyone can refund an expired prefix. Later
+///   deposits are not stuck behind it. The pending queue is capped so one batch can skip a full prefix.
 /// - Solo escape hatch: batch submission is permissionless (a user can prove and submit a batch of one), and a
 ///   bonded forced-inclusion queue makes aggregators include a requested nullifier or let the requester's solo
-///   batch through.
+///   batch through. The nullifier must be one the record encoding can store, and the bond cannot be zero. A
+///   canonical nullifier that is never spent can still pause batches for one hour; the bond is the price.
 contract ShadePoolV2 is Governed {
     uint256 internal constant P = 2130706433;
     uint256 public constant MAX_BATCH = 32;
@@ -27,6 +32,12 @@ contract ShadePoolV2 is Governed {
     uint256 public constant EPOCH = 1 days;
     uint256 public constant INCLUSION_WINDOW = 1 hours;
     uint256 public constant SOLO_WINDOW = 1 hours;
+    /// Age after which an unopened queued deposit can be refunded instead of blocking the queue.
+    uint256 public constant DEPOSIT_TTL = 1 days;
+    /// Pending deposits (queue length minus head). A batch has to be able to skip a junk prefix in one tx.
+    uint256 public constant MAX_PENDING_DEPOSITS = 64;
+    /// Floor for requestExit. The testnet deploy uses this value. Governance can raise it, not zero it.
+    uint256 public constant MIN_EXIT_BOND = 0.00001 ether;
     uint256 internal constant PAY_GAS = 50_000;
 
     uint256 public immutable unit;
@@ -37,7 +48,16 @@ contract ShadePoolV2 is Governed {
     uint256 public root;
     uint256 public leafCount;
     mapping(uint256 => bool) public nullifierUsed;
-    bytes32[] public depositQueue;
+
+    struct QueuedDeposit {
+        address owner;
+        uint96 amount;
+        uint64 queuedAt;
+        bool open;
+        bytes32 commitment;
+    }
+
+    QueuedDeposit[] public depositQueue;
     uint256 public depositHead;
     mapping(address => uint256) public owed;
 
@@ -50,6 +70,7 @@ contract ShadePoolV2 is Governed {
         uint256 nf;
         address requester;
         uint64 at;
+        uint256 bond;
     }
 
     ExitRequest[] public exitRequests;
@@ -58,7 +79,9 @@ contract ShadePoolV2 is Governed {
 
     event VerifierSet(address indexed verifier);
     event CapsSet(uint256 maxBatchItems, uint256 epochWithdrawCap, uint256 tvlCap, uint256 exitBond);
-    event Deposited(uint256 indexed queueIndex, uint256 amount, bytes32 leafHash);
+    event Deposited(uint256 indexed queueIndex, address indexed owner, uint256 amount, bytes32 leafHash);
+    event DepositCancelled(uint256 indexed queueIndex, address indexed owner, uint256 value);
+    event DepositExpired(uint256 indexed queueIndex, address indexed owner, uint256 value);
     event BatchApplied(uint256 indexed leafStart, uint256 items, uint256 oldRoot, uint256 newRoot, bytes32 chainHash);
     event Withdrawn(uint256 indexed nf, address indexed recipient, uint256 value, address relayer, uint256 fee);
     event ExitRequested(uint256 indexed index, uint256 indexed nf, address requester);
@@ -77,6 +100,10 @@ contract ShadePoolV2 is Governed {
     error BadCaps();
     error NothingOwed();
     error Reentrancy();
+    error BadNullifier();
+    error DepositClosed();
+    error NotDepositOwner();
+    error QueueFull();
 
     uint256 private entered = 1;
 
@@ -93,6 +120,7 @@ contract ShadePoolV2 is Governed {
         unit = unit_;
         root = emptyRoot_;
         maxBatchItems = MAX_BATCH;
+        exitBond = MIN_EXIT_BOND;
     }
 
     // ------------------------------------------------------------------ governance
@@ -107,7 +135,10 @@ contract ShadePoolV2 is Governed {
         external
         onlyGoverned
     {
-        if (maxBatchItems_ == 0 || maxBatchItems_ > MAX_BATCH || maxBatchItems_ & (maxBatchItems_ - 1) != 0) revert BadCaps();
+        if (maxBatchItems_ == 0 || maxBatchItems_ > MAX_BATCH || maxBatchItems_ & (maxBatchItems_ - 1) != 0) {
+            revert BadCaps();
+        }
+        if (exitBond_ < MIN_EXIT_BOND) revert BadCaps();
         maxBatchItems = maxBatchItems_;
         epochWithdrawCap = epochWithdrawCap_;
         tvlCap = tvlCap_;
@@ -117,7 +148,8 @@ contract ShadePoolV2 is Governed {
 
     // ------------------------------------------------------------------ deposits
 
-    /// Queue a note commitment; a later batch inserts it (deposit records must follow queue order).
+    /// Queue a note commitment. A later batch inserts it in queue order. The opening is not published here;
+    /// the circuit recomputes the commitment from the note, so this hash is not checked until a proof opens it.
     function deposit(uint256[8] calldata cm) external payable {
         if (msg.value % unit != 0) revert BadValue();
         uint256 amount = msg.value / unit;
@@ -126,9 +158,59 @@ contract ShadePoolV2 is Governed {
         for (uint256 i = 0; i < 8; i++) {
             if (cm[i] >= P) revert BadValue();
         }
+        _setHead(depositHead);
+        if (depositQueue.length - depositHead >= MAX_PENDING_DEPOSITS) revert QueueFull();
         bytes32 h = keccak256(abi.encodePacked(cm, amount));
-        depositQueue.push(h);
-        emit Deposited(depositQueue.length - 1, amount, h);
+        depositQueue.push(
+            QueuedDeposit({
+                owner: msg.sender, amount: uint96(amount), queuedAt: uint64(block.timestamp), open: true, commitment: h
+            })
+        );
+        emit Deposited(depositQueue.length - 1, msg.sender, amount, h);
+    }
+
+    /// Owner takes their deposit back before a batch inserts it. Later deposits stay in place.
+    // The owed credit in _pay is the same guarded payout as submitBatch.
+    // slither-disable-next-line reentrancy-eth
+    function cancelDeposit(uint256 index) external nonReentrant {
+        if (index < depositHead || index >= depositQueue.length || !depositQueue[index].open) revert DepositClosed();
+        if (depositQueue[index].owner != msg.sender) revert NotDepositOwner();
+        (address owner, uint256 value) = _closeDeposit(index);
+        _setHead(depositHead);
+        emit DepositCancelled(index, owner, value);
+        _pay(owner, value);
+    }
+
+    /// Refund up to maxCount expired deposits from the head and stop at the first deposit still inside DEPOSIT_TTL.
+    /// A deposit a proof can still open is left alone until that age, then either a batch inserts it or this returns
+    /// the wei to the address that queued it.
+    // The owed credit in _pay is the same guarded payout as submitBatch.
+    // slither-disable-next-line reentrancy-eth
+    function clearExpiredDeposits(uint256 maxCount) external nonReentrant {
+        if (maxCount > MAX_PENDING_DEPOSITS) maxCount = MAX_PENDING_DEPOSITS;
+        address[] memory to = new address[](maxCount);
+        uint256[] memory amt = new uint256[](maxCount);
+        uint256 n = 0;
+        uint256 head = depositHead;
+        uint256 end = depositQueue.length;
+        while (n < maxCount && head < end) {
+            QueuedDeposit storage d = depositQueue[head];
+            if (!d.open) {
+                head++;
+                continue;
+            }
+            if (block.timestamp < uint256(d.queuedAt) + DEPOSIT_TTL) break;
+            (address owner, uint256 value) = _closeDeposit(head);
+            to[n] = owner;
+            amt[n] = value;
+            emit DepositExpired(head, owner, value);
+            n++;
+            head++;
+        }
+        _setHead(head);
+        for (uint256 i = 0; i < n; i++) {
+            _pay(to[i], amt[i]);
+        }
     }
 
     function pendingDeposits() external view returns (uint256) {
@@ -137,10 +219,22 @@ contract ShadePoolV2 is Governed {
 
     // ------------------------------------------------------------------ forced inclusion (escape hatch)
 
+    /// Bond a nullifier for forced inclusion. nf must be the uint256 form of four canonical KoalaBear limbs,
+    /// the same 16 bytes a spend record stores. Anything wider can never be marked used.
     function requestExit(uint256 nf) external payable {
         if (msg.value != exitBond) revert BadValue();
-        exitRequests.push(ExitRequest(nf, msg.sender, uint64(block.timestamp)));
+        if (!_canonicalNullifier(nf)) revert BadNullifier();
+        exitRequests.push(ExitRequest({nf: nf, requester: msg.sender, at: uint64(block.timestamp), bond: msg.value}));
         emit ExitRequested(exitRequests.length - 1, nf, msg.sender);
+    }
+
+    /// Record nullifiers are the 16 bytes after the flag: four big-endian u32 limbs, each < P.
+    function _canonicalNullifier(uint256 nf) internal pure returns (bool) {
+        if (nf >= 1 << 128) return false;
+        for (uint256 i = 0; i < 4; i++) {
+            if (((nf >> (96 - 32 * i)) & 0xffffffff) >= P) return false;
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------ batches
@@ -193,15 +287,16 @@ contract ShadePoolV2 is Governed {
         emit BatchApplied(leafStart, n, oldRoot, packed, keccak256(abi.encode(chain)));
     }
 
+    // Pay only after every record is applied. Slither still reports reentrancy-eth on the
+    // owed credit inside _pay; submitBatch holds the lock and the queue writes finish first.
+    // slither-disable-next-line reentrancy-eth
     function _applyRecords(bytes calldata recs, bytes calldata wds) internal {
         uint256 n = recs.length / RECORD_BYTES;
         uint256 w = 0;
         uint256 head = depositHead;
         uint256 epoch = block.timestamp / EPOCH;
-        // Pay only after every record is applied, so a recipient callback cannot
-        // re-enter while depositHead, nullifiers, or the epoch total are still stale.
-        address[] memory payTo = new address[](MAX_BATCH * 2);
-        uint256[] memory payAmt = new uint256[](MAX_BATCH * 2);
+        address[] memory payTo = new address[](MAX_BATCH * 2 + MAX_PENDING_DEPOSITS);
+        uint256[] memory payAmt = new uint256[](MAX_BATCH * 2 + MAX_PENDING_DEPOSITS);
         uint256 payCount = 0;
         for (uint256 j = 0; j < n; j++) {
             uint256 o = j * RECORD_BYTES;
@@ -213,11 +308,29 @@ contract ShadePoolV2 is Governed {
                 for (uint256 i = 0; i < 8; i++) {
                     cm[i] = uint32(bytes4(recs[o + 21 + 4 * i:o + 25 + 4 * i]));
                 }
-                if (head >= depositQueue.length || depositQueue[head] != keccak256(abi.encodePacked(cm, amount))) {
-                    revert DepositMismatch(head);
+                bytes32 expect = keccak256(abi.encodePacked(cm, amount));
+                while (true) {
+                    if (head >= depositQueue.length) revert DepositMismatch(head);
+                    QueuedDeposit storage queued = depositQueue[head];
+                    if (!queued.open) {
+                        head++;
+                        continue;
+                    }
+                    if (queued.commitment == expect) {
+                        queued.open = false;
+                        head++;
+                        break;
+                    }
+                    // A fresh deposit that this record does not open still blocks. An old one is refunded
+                    // and the record is tried against the next queue entry, so a junk head cannot stall the rest.
+                    if (block.timestamp < uint256(queued.queuedAt) + DEPOSIT_TTL) revert DepositMismatch(head);
+                    (address expiredOwner, uint256 expiredValue) = _closeDeposit(head);
+                    emit DepositExpired(head, expiredOwner, expiredValue);
+                    payTo[payCount] = expiredOwner;
+                    payAmt[payCount] = expiredValue;
+                    payCount++;
+                    head++;
                 }
-                head++;
-                depositHead = head;
                 continue;
             }
             uint256 nf = uint256(uint128(bytes16(recs[o + 5:o + 21])));
@@ -243,7 +356,7 @@ contract ShadePoolV2 is Governed {
             payCount++;
             emit Withdrawn(nf, recipient, value - fee, relayer, fee);
         }
-        depositHead = head;
+        _setHead(head);
         for (uint256 i = 0; i < payCount; i++) {
             _pay(payTo[i], payAmt[i]);
         }
@@ -255,11 +368,13 @@ contract ShadePoolV2 is Governed {
         uint256 h = exitHead;
         uint256 pending = exitRequests.length - h;
         address[] memory refundTo = new address[](pending);
+        uint256[] memory refundAmt = new uint256[](pending);
         uint256 refundCount = 0;
         while (h < exitRequests.length) {
             ExitRequest memory r = exitRequests[h];
             if (nullifierUsed[r.nf]) {
                 refundTo[refundCount] = r.requester;
+                refundAmt[refundCount] = r.bond;
                 refundCount++;
                 emit ExitClosed(h, true);
                 h++;
@@ -273,8 +388,24 @@ contract ShadePoolV2 is Governed {
         }
         exitHead = h;
         for (uint256 i = 0; i < refundCount; i++) {
-            _pay(refundTo[i], exitBond);
+            _pay(refundTo[i], refundAmt[i]);
         }
+    }
+
+    /// Moves the queue head to `head`, then past any already-closed entries. One storage write.
+    function _setHead(uint256 head) internal {
+        uint256 n = depositQueue.length;
+        while (head < n && !depositQueue[head].open) head++;
+        depositHead = head;
+    }
+
+    /// Clears the slot. The caller refunds `value` after every queue write in the transaction.
+    function _closeDeposit(uint256 index) internal returns (address owner, uint256 value) {
+        QueuedDeposit storage d = depositQueue[index];
+        owner = d.owner;
+        value = uint256(d.amount) * unit;
+        d.open = false;
+        d.amount = 0;
     }
 
     function _pay(address to, uint256 value) internal {

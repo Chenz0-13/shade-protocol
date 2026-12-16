@@ -244,7 +244,7 @@ contract ShadePoolV2Test is Test {
         pool.setCaps(64, 0, 0, 0);
         vm.expectRevert(ShadePoolV2.BadCaps.selector);
         pool.setCaps(3, 0, 0, 0);
-        pool.setCaps(1, 0, 60000 * UNIT, 0);
+        pool.setCaps(1, 0, 60000 * UNIT, pool.MIN_EXIT_BOND());
         vm.stopPrank();
         // TVL cap
         uint256[8] memory cm;
@@ -258,15 +258,16 @@ contract ShadePoolV2Test is Test {
     }
 
     function test_epoch_withdraw_cap() public {
+        uint256 bond = pool.MIN_EXIT_BOND();
         vm.prank(TIMELOCK);
-        pool.setCaps(32, 100000 * UNIT, 0, 0);
+        pool.setCaps(32, 100000 * UNIT, 0, bond);
         depositAll("pool2");
         submit(batch("pool2", 1));
         B memory b2 = batch("pool2", 2);
         vm.expectRevert(ShadePoolV2.OverCap.selector);
         pool.submitBatch(b2.proof, b2.root, b2.recs, b2.wds);
         vm.prank(TIMELOCK);
-        pool.setCaps(32, 110000 * UNIT, 0, 0);
+        pool.setCaps(32, 110000 * UNIT, 0, bond);
         submit(b2);
     }
 
@@ -304,16 +305,169 @@ contract ShadePoolV2Test is Test {
         vm.warp(block.timestamp + 1 hours);
         submit(b1);
         assertEq(pool.exitHead(), 1);
-        // a real request: the withdraw batch includes the nullifier, the bond is refunded
+        // 123 is four canonical limbs and still not a note that will ever be spent. The solo window
+        // still reverts. A paid bogus request can delay batches; the bond is what it costs.
+        // a real request: the withdraw batch includes the nullifier, the bond posted at request time is refunded
         B memory b2 = batch("pool2", 2);
         uint256 nf = uint256(uint128(bytes16(this.slice(b2.recs, 5, 21))));
         vm.prank(address(0xf00));
         pool.requestExit{value: 0.001 ether}(nf);
+        vm.prank(TIMELOCK);
+        pool.setCaps(32, 0, 0, 0.002 ether);
         uint256 before = address(0xf00).balance;
         vm.warp(block.timestamp + 1 hours + 1);
         submit(b2);
         assertEq(address(0xf00).balance, before + 0.001 ether);
         assertEq(pool.exitHead(), 2);
+        // the expired bogus request's bond stays in the pool; the raised cap did not overpay the refund
+        assertEq(address(pool).balance, 0.001 ether);
+    }
+
+    function _junk() internal pure returns (uint256[8] memory cm) {
+        cm[0] = 12345;
+    }
+
+    function test_owner_cancel_unblocks_later_deposits() public {
+        address att = address(0xbad);
+        vm.deal(att, 1 ether);
+        vm.prank(att);
+        pool.deposit{value: 1 gwei}(_junk());
+        uint256 mid = att.balance;
+        depositAll("pool2");
+        B memory b1 = batch("pool2", 1);
+        vm.expectRevert(abi.encodeWithSelector(ShadePoolV2.DepositMismatch.selector, 0));
+        pool.submitBatch(b1.proof, b1.root, b1.recs, b1.wds);
+        vm.expectRevert(ShadePoolV2.NotDepositOwner.selector);
+        pool.cancelDeposit(0);
+        vm.prank(att);
+        pool.cancelDeposit(0);
+        assertEq(att.balance, mid + 1 gwei);
+        assertEq(pool.pendingDeposits(), 2);
+        vm.prank(att);
+        vm.expectRevert(ShadePoolV2.DepositClosed.selector);
+        pool.cancelDeposit(0);
+        submit(b1);
+        assertEq(pool.leafCount(), 2);
+        assertEq(pool.pendingDeposits(), 0);
+        vm.expectRevert(ShadePoolV2.DepositClosed.selector);
+        pool.cancelDeposit(1);
+        submit(batch("pool2", 2));
+        assertEq(ALICE.balance, 50000 * UNIT - FEE2);
+        assertEq(BOB.balance, 60000 * UNIT - FEE2);
+        assertEq(RELAYER.balance, 2 * FEE2);
+        assertEq(address(pool).balance, 0);
+    }
+
+    function test_expired_poison_is_refunded_and_honest_deposits_insert() public {
+        address att = address(0xbad);
+        vm.deal(att, 1 ether);
+        vm.prank(att);
+        pool.deposit{value: 1 gwei}(_junk());
+        uint256 mid = att.balance;
+        depositAll("pool2");
+        B memory b1 = batch("pool2", 1);
+        vm.expectRevert(abi.encodeWithSelector(ShadePoolV2.DepositMismatch.selector, 0));
+        pool.submitBatch(b1.proof, b1.root, b1.recs, b1.wds);
+        vm.warp(block.timestamp + pool.DEPOSIT_TTL());
+        // the same proof still opens the honest notes; only the junk head is refunded
+        submit(b1);
+        assertEq(att.balance, mid + 1 gwei);
+        assertEq(pool.leafCount(), 2);
+        assertEq(pool.pendingDeposits(), 0);
+        assertEq(address(pool).balance, 110000 * UNIT);
+        submit(batch("pool2", 2));
+        assertEq(ALICE.balance, 50000 * UNIT - FEE2);
+        assertEq(BOB.balance, 60000 * UNIT - FEE2);
+        assertEq(RELAYER.balance, 2 * FEE2);
+        assertEq(address(pool).balance, 0);
+    }
+
+    function test_old_matching_deposit_still_inserts() public {
+        depositAll("pool2");
+        vm.warp(block.timestamp + pool.DEPOSIT_TTL() + 1 days);
+        submit(batch("pool2", 1));
+        assertEq(pool.leafCount(), 2);
+        assertEq(pool.pendingDeposits(), 0);
+        assertEq(address(pool).balance, 110000 * UNIT);
+    }
+
+    function test_clear_expired_refunds_prefix_and_stops_at_fresh() public {
+        address att = address(0xbad);
+        address hon = address(0x600d);
+        vm.deal(att, 1 ether);
+        vm.deal(hon, 1 ether);
+        vm.prank(att);
+        pool.deposit{value: 2 gwei}(_junk());
+        pool.clearExpiredDeposits(10);
+        assertEq(att.balance, 1 ether - 2 gwei);
+        assertEq(pool.pendingDeposits(), 1);
+        vm.warp(block.timestamp + pool.DEPOSIT_TTL());
+        uint256[8] memory cm;
+        cm[0] = 7;
+        vm.prank(hon);
+        pool.deposit{value: 3 gwei}(cm);
+        pool.clearExpiredDeposits(10);
+        assertEq(att.balance, 1 ether);
+        assertEq(hon.balance, 1 ether - 3 gwei);
+        assertEq(pool.pendingDeposits(), 1);
+        pool.clearExpiredDeposits(10);
+        assertEq(hon.balance, 1 ether - 3 gwei);
+        assertEq(address(pool).balance, 3 gwei);
+    }
+
+    function test_cancel_to_reverting_owner_stays_claimable() public {
+        address att = address(0xbad);
+        vm.deal(att, 1 ether);
+        vm.etch(att, hex"60006000fd");
+        vm.prank(att);
+        pool.deposit{value: 1 gwei}(_junk());
+        vm.prank(att);
+        pool.cancelDeposit(0);
+        assertEq(pool.owed(att), 1 gwei);
+        assertEq(address(pool).balance, 1 gwei);
+        vm.etch(att, "");
+        vm.prank(att);
+        pool.claim();
+        assertEq(att.balance, 1 ether);
+        assertEq(pool.owed(att), 0);
+        assertEq(address(pool).balance, 0);
+    }
+
+    function test_deposit_queue_cap() public {
+        uint256[8] memory cm;
+        cm[0] = 1;
+        for (uint256 i = 0; i < pool.MAX_PENDING_DEPOSITS(); i++) {
+            cm[1] = i;
+            pool.deposit{value: 1 gwei}(cm);
+        }
+        vm.expectRevert(ShadePoolV2.QueueFull.selector);
+        pool.deposit{value: 1 gwei}(cm);
+        assertEq(pool.pendingDeposits(), pool.MAX_PENDING_DEPOSITS());
+    }
+
+    function test_exit_bond_floor_and_impossible_nullifiers() public {
+        assertEq(pool.exitBond(), pool.MIN_EXIT_BOND());
+        uint256 bond = pool.MIN_EXIT_BOND();
+        uint256 p = 2130706433;
+        vm.expectRevert(ShadePoolV2.BadNullifier.selector);
+        pool.requestExit{value: bond}(type(uint256).max);
+        vm.expectRevert(ShadePoolV2.BadNullifier.selector);
+        pool.requestExit{value: bond}(1 << 128);
+        vm.expectRevert(ShadePoolV2.BadNullifier.selector);
+        pool.requestExit{value: bond}(p);
+        vm.expectRevert(ShadePoolV2.BadNullifier.selector);
+        pool.requestExit{value: bond}(p << 96);
+        // P-1 is a canonical limb, so the request is accepted. It can still delay a later batch.
+        pool.requestExit{value: bond}((p - 1) << 96);
+        assertEq(pool.exitHead(), 0);
+        vm.startPrank(TIMELOCK);
+        vm.expectRevert(ShadePoolV2.BadCaps.selector);
+        pool.setCaps(32, 0, 0, 0);
+        vm.expectRevert(ShadePoolV2.BadCaps.selector);
+        pool.setCaps(32, 0, 0, bond - 1);
+        pool.setCaps(32, 0, 0, bond);
+        vm.stopPrank();
+        assertEq(pool.exitBond(), bond);
     }
 
     function test_hasher_pins_permutation_code() public {

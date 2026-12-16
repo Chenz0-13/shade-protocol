@@ -21,3 +21,9 @@ state-no-address-check
 todo
 unchecked-return
 uninitialized-local-variable
+# Pool v2 (pq/s5-pool-v2). Reasons in docs/security-tooling.md. These were already in the
+# 1c1bba7 SARIF; the gate stops at the first id that is missing, which was eth-send-unchecked-address.
+eth-send-unchecked-address
+internal-function-used-once
+unused-error
+unused-state-variable
