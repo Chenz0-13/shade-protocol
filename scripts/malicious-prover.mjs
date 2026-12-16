@@ -232,14 +232,21 @@ function allowance() {
   const membership = notes.path(index);
   const leaf = membership.pathIndices.reduce((acc, bit, level) => acc + BigInt(bit) * 2n ** BigInt(level), 0n);
   const nullifier = hash4([2n, 17n, commitment, leaf]);
+  // v2 change note: value 75, cap 15, same expiry/owner/asset, rho from the nullifier, blinding 19.
+  const changeRho = hash3([6n, nullifier, 1n]);
+  const changePacked = hash2(tag(1n, 46630n), hash3([10n, 15n, 1000n]));
+  const change = hash6([1n, 75n, 19n, changeRho, owner, changePacked]);
+  const payee = hash4([11n, 0xa11cen, 0n, 7n]);
   return {
-    public: ["merkleRoot", "nullifierHash", "amount", "now", "expiry"],
+    public: ["merkleRoot", "nullifierHash", "amount", "now", "expiry", "payeeHash", "changeCommitment"],
     witness: {
       merkleRoot: membership.root,
       nullifierHash: s(nullifier),
       amount: "25",
       now: "500",
       expiry: "1000",
+      payeeHash: s(payee),
+      changeCommitment: s(change),
       value: "100",
       cap: "40",
       blinding: "11",
@@ -247,6 +254,10 @@ function allowance() {
       assetId: "1",
       chainHome: "46630",
       spendingKey: "17",
+      changeBlinding: "19",
+      payeeLo: s(0xa11cen),
+      payeeHi: "0",
+      resourceHash: "7",
       pathElements: membership.pathElements,
       pathIndices: membership.pathIndices,
     },

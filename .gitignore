@@ -33,6 +33,9 @@ contracts/shade-crypto/fuzz/corpus/
 
 
 provers/plonky3-spike/target/
+provers/pq-stylus-verifier/target/
+provers/pq-pool-circuit/target/
+
 
 # Relayer runtime files on the hosting box (never commit secrets or logs)
 *.log

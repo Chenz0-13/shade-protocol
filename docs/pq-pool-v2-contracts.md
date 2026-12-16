@@ -21,7 +21,19 @@ binds to exactly this AIR. Runtime size 18,850 bytes.
 ## ShadePoolV2
 
 - Native ETH, unit = 1 gwei per circuit unit (values < 2^28 units).
-- deposit(cm[8]) queues keccak(cm, amount); batches must insert deposits in queue order.
+- deposit(cm[8]) queues keccak(cm, amount) with the depositor and the time. Batches insert non-padding deposits
+  in queue order. The circuit sets the inserted commitment to Poseidon2(TAG_CM, value, rho, own). deposit()
+  publishes the commitment and not the opening, so a commitment nobody can open can never be proved. The owner
+  can cancelDeposit and take the full wei back before insertion. Once a queued deposit is DEPOSIT_TTL old
+  (1 day), submitBatch refunds it when the next deposit record does not match and tries the record against the
+  following entry. A deposit the proof does open is still inserted, including one older than the TTL.
+  clearExpiredDeposits refunds an expired prefix from the head and stops at the first deposit still inside the
+  TTL. The refund goes to the address that queued it (or to owed, then claim(), if that call fails). At most 64
+  deposits may sit ahead of the head, so one transaction can skip a full junk prefix. What remains: after a
+  refund the same attacker can queue junk again. Each wave delays later insertions by up to one day while that
+  junk is younger than the TTL. The note value comes back, so the cost is gas. clearExpiredDeposits also refunds
+  an honest deposit that has waited out the TTL without being inserted. Submitting the batch inserts those notes
+  instead of refunding them.
 - submitBatch(proof, newRoot[8], records, withdrawData) is permissionless. Checks: item count a power of two and
   <= maxBatchItems (<= 32), proof <= 120,000 bytes and proof log_n == 10 + log2(n), tree capacity, new root
   canonical, record chain recomputed (PoolRecordHasher, which also derives each withdrawal's ext from
@@ -31,15 +43,25 @@ binds to exactly this AIR. Runtime size 18,850 bytes.
 - Verifier slot: setVerifier is onlyGoverned. The deploy-time initializer wires it, then lockInit() leaves it
   to ShadrTimelock alone (14-day delay).
 - Caps (timelock): maxBatchItems (power of two, <= 32), epochWithdrawCap (per day), tvlCap, exitBond.
+  exitBond cannot be set below MIN_EXIT_BOND (0.00001 ether). The constructor sets that floor, which is the
+  value the testnet deploy already passes to setCaps.
 - Solo escape hatch: anyone can submit a batch, including a batch of one with their own proof. requestExit(nf)
-  (bonded) puts a nullifier in a FIFO queue; once a request is 1 hour old, batches that do not spend it revert for
-  the next hour (so the requester's own solo batch is the one that lands), after which an unfulfilled request
-  expires and its bond stays in the pool (choice made: a bogus request can delay batches by at most one hour per
-  bond, and cannot freeze the pool). A fulfilled request refunds the bond.
+  bonds a nullifier. The nullifier has to be the integer form of four canonical KoalaBear limbs (each below
+  2130706433), which is the 16 bytes a spend record stores. A wider integer, or a limb >= P, can never be marked
+  used: recordChain rejects it before the pool writes nullifierUsed. The wei paid is stored on that request, and
+  a fulfilled request refunds that amount, so a later setCaps cannot pay the refund out of other people's
+  deposits. Once a request is 1 hour old, batches that do not spend it revert for the next hour, then an
+  unfulfilled request expires and its bond stays in the pool. What remains: a canonical 4-limb nullifier that is
+  never spent, including one that will never be a real note, can still pause every batch for that solo hour.
+  Requests spaced an hour apart still chain those pauses. Each one costs at least 0.00001 ether, and the bond is
+  forfeited if the request expires. Rejecting impossible nullifiers and keeping a non-zero bond does not remove
+  that delay. Governance can raise the bond; it cannot set it back to zero.
 
-Forge: 8 verifier tests, 1 Poseidon2 vector test, 14 pool tests (end to end with real proofs, solo batch, double
+Forge: 8 verifier tests, 1 Poseidon2 vector test, 22 pool tests (end to end with real proofs, solo batch, double
 spend stopped only by the nullifier set, replay, deposit queue, recipient/fee binding, shape checks, value checks,
-timelock-only verifier swap, caps, epoch cap, claimable payouts, escape hatch, chain matches the circuit).
+timelock-only verifier swap, caps, epoch cap, claimable payouts, escape hatch, chain matches the circuit,
+owner-cancel and TTL refund of a junk deposit, a deposit older than the TTL still inserts when the proof opens
+it, queue cap, exit-bond floor, impossible nullifiers rejected, posted bond is what a fulfilled exit refunds).
 
 ## Testnet run (Robinhood testnet, chain 46630, 2026-12-15, gas price 0.01 gwei)
 

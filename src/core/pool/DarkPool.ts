@@ -1,32 +1,52 @@
 import { ASSET_BASE, ASSET_QUOTE, TREE_DEPTH } from "../constants.js";
 import { DoubleSpendError } from "../errors.js";
-import { deriveOutputRho } from "../crypto/note.js";
+import { noteCommitment } from "../crypto/note.js";
 import { generateCurveKeyPair } from "../crypto/stealth.js";
 import { NullifierSet } from "../crypto/NullifierSet.js";
 import type { MatchResult, ShieldedNote } from "../crypto/primitives.js";
 import { MerkleTree } from "../merkle/MerkleTree.js";
+import { extDataHash } from "../proof/extData.js";
 import { ShieldedTransferProver } from "../proof/ShieldedTransferProver.js";
-import type { TransferOutput } from "../proof/witness.js";
 import { checkedOrder, openOrder, type OpenOrder, type OrderDraft } from "./order.js";
-import { asBuySell, createOutputNote, planExecution, type OutputNote } from "./settlement.js";
+import { asBuySell, createOutputNote, planExecution, type ExecutionPlan, type OutputNote } from "./settlement.js";
+import type { LegProof, NoteOpening, SettlementLeg } from "./trader.js";
+
+export interface PendingMatch {
+  matchId: string;
+  buy: SettlementLeg;
+  sell: SettlementLeg;
+}
+
+interface MatchState {
+  buy: OpenOrder;
+  sell: OpenOrder;
+  plan: ExecutionPlan;
+  root: bigint;
+}
+
+const ZERO_EXT = { recipientLo: 0n, recipientHi: 0n, relayerLo: 0n, relayerHi: 0n, poolLo: 0n, poolHi: 0n, chainDomain: 0n };
 
 /**
- * Operator matching engine.
+ * Operator matching engine (devnet).
  *
- * Orders are sealed to the operator view key. The operator decrypts them,
- * checks the note opening, and builds settlement proofs. That means this
- * process learns spending keys for escrowed notes. It is a devnet matcher,
- * not a blind public mempool and not a custody design for other people's funds.
+ * Orders are sealed to the operator view key and carry the order terms and the escrow note opening, but never
+ * the spending key. The operator checks the escrow commitment, matches orders, and hands each side a settlement
+ * leg. Each trader proves its own spend (trader.ts: proveSettlementLeg) into a payment to the counterparty and
+ * change to itself. The operator checks both proofs and both output openings against the match, then inserts
+ * the outputs and spends both nullifiers together. Neither leg is applied alone; cancelMatch releases a match
+ * whose other side never answers.
  *
- * Settlement spends each escrow with the shielded-transfer circuit:
- * one output pays the counterparty and the other returns change. Each order
- * is matched at most once. Nullifiers are marked spent only after both
- * proofs verify.
+ * Still trusted: the operator sees order terms (price, size, counterparties), so it is not a blind mempool. On a
+ * real chain both legs must be verified in one transaction (a pair-settlement verifier), or a published honest
+ * leg could pay without being paid. That is follow-up work, not done here.
  */
 export class DarkPool {
   private readonly orders = new Map<string, OpenOrder>();
-  private readonly reserved = new Set<string>();
+  private readonly matched = new Set<string>();
+  private readonly pending = new Map<string, MatchState>();
   private readonly commitments = new Set<string>();
+  private readonly roots = new Set<string>();
+  private nextMatch = 0;
 
   private constructor(
     private readonly prover: ShieldedTransferProver,
@@ -34,23 +54,20 @@ export class DarkPool {
     private readonly nullifiers: NullifierSet,
     private readonly operatorViewPrivateKey: Uint8Array,
     readonly operatorViewPublicKey: Uint8Array,
-  ) {}
+  ) {
+    this.roots.add(tree.root().toString());
+  }
 
   static open(prover: ShieldedTransferProver, depth: number = TREE_DEPTH): DarkPool {
     const operator = generateCurveKeyPair();
-    return new DarkPool(
-      prover,
-      MerkleTree.empty(depth),
-      new NullifierSet(),
-      operator.secretKey,
-      operator.publicKey,
-    );
+    return new DarkPool(prover, MerkleTree.empty(depth), new NullifierSet(), operator.secretKey, operator.publicKey);
   }
 
   get root(): bigint {
     return this.tree.root();
   }
 
+  /** Orders not yet settled (open or in a pending match). */
   get pendingCount(): number {
     return this.orders.size;
   }
@@ -63,148 +80,126 @@ export class DarkPool {
     const draft = openOrder(this.operatorViewPrivateKey, sealed);
     const leafIndex = this.tree.size;
     const order = checkedOrder(draft, leafIndex);
-    const key = order.nullifier.toString();
     const commitmentKey = order.commitment.toString();
-    if (this.nullifiers.isSpent(key) || this.reserved.has(key) || this.commitments.has(commitmentKey)) {
-      throw new DoubleSpendError();
-    }
+    if (this.commitments.has(commitmentKey)) throw new DoubleSpendError();
     const inserted = this.tree.insert(order.commitment);
     if (inserted !== leafIndex) throw new Error("commitment index drifted");
+    this.roots.add(this.tree.root().toString());
     this.orders.set(order.id, order);
-    this.reserved.add(key);
     this.commitments.add(commitmentKey);
     return { orderId: order.id, leafIndex };
   }
 
-  async matchOrders(): Promise<MatchResult[]> {
-    const open = [...this.orders.values()];
-    const used = new Set<string>();
-    const results: MatchResult[] = [];
+  /** Pairs open orders and returns one settlement leg per side. Matched orders are held until settle/cancel. */
+  async matchOrders(): Promise<PendingMatch[]> {
+    const open = [...this.orders.values()].filter((o) => !this.matched.has(o.id));
+    const out: PendingMatch[] = [];
+    const root = this.tree.root();
     for (let i = 0; i < open.length; i += 1) {
       const left = open[i]!;
-      if (used.has(left.id)) continue;
+      if (this.matched.has(left.id)) continue;
       for (let j = i + 1; j < open.length; j += 1) {
         const right = open[j]!;
-        if (used.has(right.id)) continue;
+        if (this.matched.has(right.id)) continue;
         const pair = asBuySell(left, right);
         if (!pair) continue;
         const plan = planExecution(pair.buy, pair.sell);
         if (!plan) continue;
-        results.push(await this.settle(pair.buy, pair.sell, plan));
-        used.add(pair.buy.id);
-        used.add(pair.sell.id);
+        const matchId = `m${this.nextMatch++}`;
+        this.pending.set(matchId, { buy: pair.buy, sell: pair.sell, plan, root });
+        this.matched.add(pair.buy.id);
+        this.matched.add(pair.sell.id);
+        out.push({ matchId, buy: this.leg(matchId, pair.buy, pair.sell, plan, root), sell: this.leg(matchId, pair.sell, pair.buy, plan, root) });
         break;
       }
     }
-    return results;
+    return out;
   }
 
-  private async settle(
-    buy: OpenOrder,
-    sell: OpenOrder,
-    plan: NonNullable<ReturnType<typeof planExecution>>,
-  ): Promise<MatchResult> {
-    const sellerPayment = createOutputNote({
-      value: plan.filled,
-      assetId: ASSET_BASE,
-      recipient: buy.identity,
-      memo: "base fill",
-      rho: deriveOutputRho(sell.nullifier, 1n),
-      chainHome: sell.chainHome,
-    });
-    const sellerChange = createOutputNote({
-      value: plan.sellerChange,
-      assetId: ASSET_BASE,
-      recipient: sell.identity,
-      memo: "base change",
-      rho: deriveOutputRho(sell.nullifier, 2n),
-      chainHome: sell.chainHome,
-    });
-    const buyerPayment = createOutputNote({
-      value: plan.quotePaid,
-      assetId: ASSET_QUOTE,
-      recipient: sell.identity,
-      memo: "quote fill",
-      rho: deriveOutputRho(buy.nullifier, 1n),
-      chainHome: buy.chainHome,
-    });
-    const buyerChange = createOutputNote({
-      value: plan.buyerChange,
-      assetId: ASSET_QUOTE,
-      recipient: buy.identity,
-      memo: "quote change",
-      rho: deriveOutputRho(buy.nullifier, 2n),
-      chainHome: buy.chainHome,
-    });
-
-    const root = this.tree.root();
-    const sellProof = await this.proveSpend(sell, root, sellerPayment, sellerChange);
-    const buyProof = await this.proveSpend(buy, root, buyerPayment, buyerChange);
-    if (!(await this.prover.verify(sellProof.proof, sellProof.publicSignals))) {
-      throw new Error("sell settlement proof failed verification");
-    }
-    if (!(await this.prover.verify(buyProof.proof, buyProof.publicSignals))) {
-      throw new Error("buy settlement proof failed verification");
-    }
-
-    const outputs = [sellerPayment, sellerChange, buyerPayment, buyerChange];
-    const notes: ShieldedNote[] = outputs.map((output) => {
-      const leafIndex = this.tree.insert(output.commitment);
-      return toShieldedNote(output, leafIndex);
-    });
-    this.nullifiers.spend(sell.nullifier);
-    this.nullifiers.spend(buy.nullifier);
-    this.reserved.delete(sell.nullifier.toString());
-    this.reserved.delete(buy.nullifier.toString());
-    this.orders.delete(sell.id);
-    this.orders.delete(buy.id);
-
+  private leg(matchId: string, own: OpenOrder, other: OpenOrder, plan: ExecutionPlan, root: bigint): SettlementLeg {
+    const path = this.tree.getProof(own.leafIndex);
+    const sell = own.side === "sell";
     return {
-      buyNullifier: buy.nullifier,
-      sellNullifier: sell.nullifier,
-      proofs: [sellProof, buyProof],
+      matchId,
+      orderId: own.id,
+      role: own.side,
+      root,
+      leafIndex: own.leafIndex,
+      pathElements: path.pathElements,
+      pathIndices: path.pathIndices,
+      price: plan.price,
+      filled: plan.filled,
+      payment: { value: sell ? plan.filled : plan.quotePaid, assetId: sell ? ASSET_BASE : ASSET_QUOTE, recipient: other.identity },
+      changeValue: sell ? plan.sellerChange : plan.buyerChange,
+    };
+  }
+
+  /** Releases a pending match (e.g. one side never proved); both orders return to the book. */
+  cancelMatch(matchId: string): void {
+    const m = this.pending.get(matchId);
+    if (!m) throw new Error("unknown match");
+    this.pending.delete(matchId);
+    this.matched.delete(m.buy.id);
+    this.matched.delete(m.sell.id);
+  }
+
+  /** Applies a match once both traders' legs check out; nothing is applied if either leg fails. */
+  async settle(matchId: string, legs: { buy: LegProof; sell: LegProof }): Promise<MatchResult> {
+    const m = this.pending.get(matchId);
+    if (!m) throw new Error("unknown match");
+    const sellN = await this.checkLeg(m, m.sell, m.buy, legs.sell, m.plan.filled, m.plan.sellerChange);
+    const buyN = await this.checkLeg(m, m.buy, m.sell, legs.buy, m.plan.quotePaid, m.plan.buyerChange);
+    if (sellN === buyN) throw new DoubleSpendError();
+
+    const outputs: OutputNote[] = [
+      this.deliver(legs.sell.payment, m.buy, "base fill"),
+      this.deliver(legs.sell.change, m.sell, "base change"),
+      this.deliver(legs.buy.payment, m.sell, "quote fill"),
+      this.deliver(legs.buy.change, m.buy, "quote change"),
+    ];
+    const notes: ShieldedNote[] = outputs.map((output) => toShieldedNote(output, this.tree.insert(output.commitment)));
+    this.roots.add(this.tree.root().toString());
+    this.nullifiers.spend(sellN);
+    this.nullifiers.spend(buyN);
+    this.pending.delete(matchId);
+    for (const o of [m.buy, m.sell]) {
+      this.matched.delete(o.id);
+      this.orders.delete(o.id);
+    }
+    return {
+      buyNullifier: buyN,
+      sellNullifier: sellN,
+      proofs: [
+        { proof: legs.sell.proof, publicSignals: legs.sell.publicSignals },
+        { proof: legs.buy.proof, publicSignals: legs.buy.publicSignals },
+      ],
       outputNotes: notes,
     };
   }
 
-  private async proveSpend(
-    order: OpenOrder,
-    root: bigint,
-    out1: OutputNote,
-    out2: OutputNote,
-  ) {
-    const proofData = this.tree.getProof(order.leafIndex);
-    if (proofData.root !== root || !this.tree.verify(order.commitment, proofData, root)) {
-      throw new Error("escrow Merkle proof does not match the current root");
-    }
-    return this.prover.prove({
-      root,
-      spendingKey: order.spendingKey,
-      valueIn: order.value,
-      blindingIn: order.blinding,
-      rhoIn: order.rho,
-      assetIn: order.assetId,
-      chainHome: order.chainHome,
-      pathElements: proofData.pathElements,
-      pathIndices: proofData.pathIndices,
-      withdrawAmount: 0n,
-      relayerFee: 0n,
-      ext: { recipientLo: 0n, recipientHi: 0n, relayerLo: 0n, relayerHi: 0n, poolLo: 0n, poolHi: 0n, chainDomain: 0n },
-      out1: toTransferOutput(out1),
-      out2: toTransferOutput(out2),
-    });
+  private async checkLeg(m: MatchState, own: OpenOrder, other: OpenOrder, leg: LegProof, pay: bigint, change: bigint): Promise<bigint> {
+    const ps = leg.publicSignals;
+    if (ps.length !== 7) throw new Error("settlement proof has the wrong public signals");
+    if (ps[0] !== m.root.toString() || !this.roots.has(ps[0])) throw new Error("settlement proof uses an unknown root");
+    if (ps[4] !== "0" || ps[5] !== "0") throw new Error("settlement proof withdraws value");
+    if (ps[6] !== extDataHash(ZERO_EXT, 0n, 0n).toString()) throw new Error("settlement proof binds external data");
+    const nullifier = BigInt(ps[1]!);
+    if (this.nullifiers.isSpent(nullifier)) throw new DoubleSpendError();
+    const want = (o: NoteOpening, ownerPub: bigint, value: bigint, sig: string | undefined, what: string) => {
+      if (o.ownerPub !== ownerPub || o.value !== value || o.assetId !== own.assetId || o.chainHome !== own.chainHome) {
+        throw new Error(`settlement ${what} does not match the trade`);
+      }
+      if (noteCommitment(o).toString() !== sig) throw new Error(`settlement ${what} is not the proven output`);
+    };
+    want(leg.payment, other.ownerPub, pay, ps[2], "payment");
+    want(leg.change, own.ownerPub, change, ps[3], "change");
+    if (!(await this.prover.verify(leg.proof, ps))) throw new Error(`${own.side} settlement proof failed verification`);
+    return nullifier;
   }
-}
 
-function toTransferOutput(note: OutputNote): TransferOutput {
-  return {
-    value: note.value,
-    blinding: note.blinding,
-    rho: note.rho,
-    ownerPub: note.ownerPub,
-    assetId: note.assetId,
-    chainHome: note.chainHome,
-  };
+  private deliver(o: NoteOpening, to: OpenOrder, memo: string): OutputNote {
+    return createOutputNote({ value: o.value, assetId: o.assetId, recipient: to.identity, memo, rho: o.rho, blinding: o.blinding, chainHome: o.chainHome });
+  }
 }
 
 function toShieldedNote(note: OutputNote, leafIndex: number): ShieldedNote {

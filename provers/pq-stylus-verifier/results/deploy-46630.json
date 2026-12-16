@@ -1,0 +1,10 @@
+{
+  "verifier": {
+    "address": "0x2CA829c501f13D41fA041f91C6dCF12D99243452",
+    "deployTx": "0x54a05612e91e54f81e6e1fb57c04ef6ba6cc883f69b10166ca0037ff3aa4d750",
+    "deployGas": "16086444",
+    "wasmBytes": 203762,
+    "codeBytes": 74111,
+    "wasmHash": "0x1e0a1a56e2d753aeadc50c5e1bd79e4f51ead6499af4ae10bdef3c0c4ad1bcdf"
+  }
+}

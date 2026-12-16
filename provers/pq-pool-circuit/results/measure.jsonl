@@ -1,0 +1,7 @@
+{"items":1,"rows":1024,"width":218,"lb":6,"q":28,"pow":20,"arity":3,"cap":0,"trace_ms":1,"prove_ms":83,"verify_ms":9.9,"proof_bytes":78727,"rss_mib":75,"proven_bits":104,"conjectured_bits":155}
+{"items":16,"rows":16384,"width":218,"lb":6,"q":28,"pow":20,"arity":3,"cap":0,"trace_ms":24,"prove_ms":1098,"verify_ms":10.5,"proof_bytes":101564,"rss_mib":1139,"proven_bits":104,"conjectured_bits":155}
+{"items":32,"rows":32768,"width":218,"lb":6,"q":28,"pow":20,"arity":3,"cap":0,"trace_ms":50,"prove_ms":2105,"verify_ms":10.1,"proof_bytes":113532,"rss_mib":2273,"proven_bits":104,"conjectured_bits":155}
+{"items":64,"rows":65536,"width":218,"lb":6,"q":28,"pow":20,"arity":3,"cap":0,"trace_ms":102,"prove_ms":4416,"verify_ms":10.3,"proof_bytes":120528,"rss_mib":4529,"proven_bits":104,"conjectured_bits":155}
+{"items":32,"rows":32768,"width":218,"lb":7,"q":24,"pow":20,"arity":3,"cap":0,"trace_ms":50,"prove_ms":3809,"verify_ms":10.1,"proof_bytes":103456,"rss_mib":4547,"proven_bits":104,"conjectured_bits":155}
+{"items":64,"rows":65536,"width":218,"lb":7,"q":24,"pow":20,"arity":3,"cap":0,"trace_ms":102,"prove_ms":8444,"verify_ms":11.1,"proof_bytes":111200,"rss_mib":9032,"proven_bits":104,"conjectured_bits":155}
+{"items":16,"rows":16384,"width":218,"lb":4,"q":44,"pow":16,"arity":3,"cap":0,"trace_ms":25,"prove_ms":314,"verify_ms":10.5,"proof_bytes":134955,"rss_mib":288,"proven_bits":104,"conjectured_bits":155}

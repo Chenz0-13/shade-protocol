@@ -1,0 +1,178 @@
+{
+  "deployer": "0xF476e0D4936163102C3eaDBd44082DB943dC9F6f",
+  "tx": {
+    "programData": {
+      "tx": "0xf91fbf31e0c69b0518b3453b96caffd65f3d72473e2af718f8555ab8df0f56cd",
+      "gasUsed": "3780449",
+      "effGasPrice": "10000000",
+      "feeEth": "0.00003780449",
+      "estGas": "3811620",
+      "block": 165452214,
+      "address": "0xe7d725219De3866645DEe409EEa7aB02BA3e9EBD",
+      "calldata": {
+        "bytes": 17308,
+        "nonzero": 16175
+      }
+    },
+    "tablesData": {
+      "tx": "0xb31d3f27d765ae34d2f1b6ecdfe0db5196c51406d9281a7ddb3925dea6e39612",
+      "gasUsed": "3335480",
+      "effGasPrice": "10000000",
+      "feeEth": "0.0000333548",
+      "estGas": "3363119",
+      "block": 165452222,
+      "address": "0xE1bFF40F42ec4bD3Daa30b94795C47a1a7b9aC9b",
+      "calldata": {
+        "bytes": 15356,
+        "nonzero": 12329
+      }
+    },
+    "verifier": {
+      "tx": "0x4e7cd6fb71c4d2d984d3cd64636c6241ed4e59dbfcd63d0d43d76d13d38a2840",
+      "gasUsed": "4128920",
+      "effGasPrice": "10000000",
+      "feeEth": "0.0000412892",
+      "estGas": "4162856",
+      "block": 165452255,
+      "address": "0xa44b5424E6435665a10073d2a6EE955B073cC908",
+      "calldata": {
+        "bytes": 19199,
+        "nonzero": 18164
+      }
+    },
+    "hasher": {
+      "tx": "0xf3c35e0f6422cb2706b2d9af588f828cd171a37786a71349ef2cdfd8abc9864f",
+      "gasUsed": "904745",
+      "effGasPrice": "10000000",
+      "feeEth": "0.00000904745",
+      "estGas": "913093",
+      "block": 165452278,
+      "address": "0x97Bb550B369537fE8FC5f483fDBfF60b3378eA46",
+      "calldata": {
+        "bytes": 3968,
+        "nonzero": 3866
+      }
+    },
+    "pool": {
+      "tx": "0x387946a617758a5f49e33dd63b6f74e61afc2788d62efc3ed9e4db4d0ece0688",
+      "gasUsed": "1469164",
+      "effGasPrice": "10000000",
+      "feeEth": "0.00001469164",
+      "estGas": "1481991",
+      "block": 165452312,
+      "address": "0xFf577cd64d543dD06A9A53fecb2231525A1fE8bF",
+      "calldata": {
+        "bytes": 6665,
+        "nonzero": 6318
+      }
+    },
+    "setVerifier": {
+      "tx": "0xab2f486c0ea3c0e7195719d73a6c56ecc34405f90b75e7429e1f61dae737e674",
+      "gasUsed": "47450",
+      "effGasPrice": "10000000",
+      "feeEth": "0.0000004745",
+      "estGas": "47835",
+      "block": 165452345,
+      "calldata": {
+        "bytes": 36,
+        "nonzero": 23
+      }
+    },
+    "setCaps": {
+      "tx": "0x0368567aabc200f1bf23487f0e2ab6d10cadeaa934ee0c07ce55601013f75a3f",
+      "gasUsed": "95221",
+      "effGasPrice": "10000000",
+      "feeEth": "0.00000095221",
+      "estGas": "96182",
+      "block": 165452378,
+      "calldata": {
+        "bytes": 132,
+        "nonzero": 22
+      }
+    },
+    "lockInit": {
+      "tx": "0x725322593526f7e7b8f16ff84f90c9b62fe198cc8e1247561e088eabf4a1505e",
+      "gasUsed": "22458",
+      "effGasPrice": "10000000",
+      "feeEth": "0.00000022458",
+      "estGas": "27424",
+      "block": 165452421,
+      "calldata": {
+        "bytes": 4,
+        "nonzero": 4
+      }
+    },
+    "deposit0": {
+      "tx": "0xf4f6320829d6639be0809560fd5d75ccdc787eff6f3468683d91545f6b4d4fbe",
+      "gasUsed": "72413",
+      "effGasPrice": "10000000",
+      "feeEth": "0.00000072413",
+      "estGas": "73283",
+      "block": 165452481,
+      "calldata": {
+        "bytes": 260,
+        "nonzero": 36
+      }
+    },
+    "deposit1": {
+      "tx": "0x48e441d871b86624e99c83f6b4d75f341972607e07a087b16288acb4616f57a1",
+      "gasUsed": "55301",
+      "effGasPrice": "10000000",
+      "feeEth": "0.00000055301",
+      "estGas": "56103",
+      "block": 165452504,
+      "calldata": {
+        "bytes": 260,
+        "nonzero": 35
+      }
+    },
+    "batch1": {
+      "tx": "0xbda5313415f9a9b7ab7c8fdd506d3bcde12f7dcaa36efc92d4062385f87ef89e",
+      "gasUsed": "21066656",
+      "effGasPrice": "10000000",
+      "feeEth": "0.00021066656",
+      "estGas": "21403383",
+      "block": 165452520,
+      "calldata": {
+        "bytes": 84452,
+        "nonzero": 82272
+      },
+      "proofBytes": 83869
+    },
+    "batch2": {
+      "tx": "0xbeb730ad8d0c79bbe33d5d08eea6ea0110b1194dab8433ee951066ff11d703fd",
+      "gasUsed": "21086289",
+      "effGasPrice": "10000000",
+      "feeEth": "0.00021086289",
+      "estGas": "21423328",
+      "block": 165452532,
+      "calldata": {
+        "bytes": 84132,
+        "nonzero": 82674
+      },
+      "proofBytes": 83421
+    }
+  },
+  "addresses": {
+    "programData": "0xe7d725219De3866645DEe409EEa7aB02BA3e9EBD",
+    "tablesData": "0xE1bFF40F42ec4bD3Daa30b94795C47a1a7b9aC9b",
+    "verifier": "0xa44b5424E6435665a10073d2a6EE955B073cC908",
+    "hasher": "0x97Bb550B369537fE8FC5f483fDBfF60b3378eA46",
+    "pool": "0xFf577cd64d543dD06A9A53fecb2231525A1fE8bF",
+    "timelock": "0x66b1B1A92b474AA5c02cea4728ADD1675c439a01"
+  },
+  "checks": {
+    "timelock": "0x66b1B1A92b474AA5c02cea4728ADD1675c439a01",
+    "initializer": "0x0000000000000000000000000000000000000000",
+    "verifier": "0xa44b5424E6435665a10073d2a6EE955B073cC908",
+    "maxBatchItems": "32"
+  },
+  "recordChainEstimate1": "546860",
+  "recordChainEstimate2": "554854",
+  "after": {
+    "leafCount": "4",
+    "root": "12296531968030755681492890853355743862804853082594526769229552058561308157137",
+    "poolBalance": "0.0",
+    "deployerBalance": "0.0036808596199994"
+  }
+}
