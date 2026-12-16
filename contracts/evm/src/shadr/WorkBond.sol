@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import {Governed} from "./Governed.sol";
 import {ICoverLedger, IFeeRouter, IShadrToken, INullifierView} from "./interfaces/IShadr.sol";
+import {IPqSigVerifier} from "../pq/IPqSigVerifier.sol";
 
 /// @title WorkBond
 /// @notice Work-bonded roles: relayers, compliance attestors and association-set curators bond SHADR,
@@ -27,6 +28,14 @@ contract WorkBond is Governed {
         keccak256("RelayCommitment(address relayer,address pool,uint256 nullifier,uint256 maxFee,uint64 deadline)");
     bytes32 public constant ATTEST_TYPEHASH =
         keccak256("Attestation(address attestor,uint256 subject,uint64 epoch,bytes32 verdict)");
+
+    /// Post-quantum operator keys (SLH-DSA via a governance-approved verifier). The proof binds the operator, the
+    /// key and the verifier, signed by the PQ key itself over this contract's EIP-712 domain.
+    bytes32 public constant PQ_KEY_TYPEHASH =
+        keccak256("OperatorPqKey(address operator,bytes pqPublicKey,address verifier)");
+    bytes public constant PQ_KEY_CONTEXT = "shader/workbond/key-proof/v1";
+    /// The PQ half of a hybrid attestation signs the same EIP-712 digest as the ECDSA half, under this context.
+    bytes public constant PQ_ATTEST_CONTEXT = "shader/workbond/attest/v1";
 
     IShadrToken public immutable shadr;
     ICoverLedger public immutable ledger;
@@ -62,6 +71,19 @@ contract WorkBond is Governed {
     mapping(bytes32 => bool) public faultUsed;
     uint256 public totalSlashed;
 
+    struct OperatorPq {
+        IPqSigVerifier verifier;
+        bytes publicKey;
+    }
+
+    /// Verifier new PQ registrations must use. Changing it never touches keys already registered.
+    IPqSigVerifier public pqVerifier;
+    /// Set once per operator. Once set, ECDSA-only evidence against that operator is refused.
+    mapping(address => OperatorPq) internal operatorPq;
+    mapping(bytes32 => bool) public pqKeyUsed;
+    /// On-chain relay promises: keccak256(relayer, pool, nullifier) => deadline. No signature to forge.
+    mapping(bytes32 => uint64) public relayDeadline;
+
     event Bonded(address indexed operator, uint8 indexed role, uint256 amount);
     event UnbondRequested(address indexed operator, uint8 indexed role, uint256 amount, uint64 unlockAt);
     event Withdrawn(address indexed operator, uint8 indexed role, uint256 amount);
@@ -70,6 +92,10 @@ contract WorkBond is Governed {
     event BootstrapClaimed(uint64 indexed epoch, address indexed operator, uint256 amount);
     event Slashed(address indexed operator, uint8 indexed role, uint256 amount, address challenger, uint256 reward);
     event ParamsChanged(bytes32 indexed what);
+    event PqKeyRegistered(address indexed operator, address indexed verifier, bytes32 indexed keyHash);
+    event RelayCommitted(
+        address indexed relayer, address indexed pool, uint256 indexed nullifier, uint256 maxFee, uint64 deadline
+    );
 
     error BadRole();
     error OutOfBounds();
@@ -83,6 +109,10 @@ contract WorkBond is Governed {
     error NotAFault();
     error NotImplemented();
     error TransferFailed();
+    error PqKeyRequired();
+    error PqKeyExists();
+    error BadPqKey();
+    error NoPqVerifier();
 
     constructor(address timelock_, IShadrToken shadr_, ICoverLedger ledger_, IFeeRouter router_) Governed(timelock_) {
         if (address(shadr_) == address(0) || address(ledger_) == address(0) || address(router_) == address(0)) {
@@ -219,6 +249,60 @@ contract WorkBond is Governed {
 
     // ------------------------------------------------------------------ provable faults
 
+    // ------------------------------------------------------------------ post-quantum operator keys
+
+    /// Register the caller's SLH-DSA key. One key per operator, never reused, no rotation (a rotation authorised by
+    /// the ECDSA account alone would let a quantum attacker swap the key).
+    function registerPqKey(bytes calldata pqPublicKey, bytes calldata keyProof) external {
+        IPqSigVerifier v = pqVerifier;
+        if (address(v) == address(0)) revert NoPqVerifier();
+        if (operatorPq[msg.sender].publicKey.length != 0) revert PqKeyExists();
+        bytes32 keyHash = keccak256(pqPublicKey);
+        if (pqPublicKey.length != 32 || pqKeyUsed[keyHash]) revert BadPqKey();
+        bytes32 digest = pqKeyProofDigest(msg.sender, pqPublicKey, address(v));
+        if (!v.verify(pqPublicKey, PQ_KEY_CONTEXT, abi.encodePacked(digest), keyProof)) revert BadPqKey();
+        pqKeyUsed[keyHash] = true;
+        operatorPq[msg.sender] = OperatorPq(v, pqPublicKey);
+        emit PqKeyRegistered(msg.sender, address(v), keyHash);
+    }
+
+    function pqKeyOf(address operator) external view returns (address verifier, bytes memory publicKey) {
+        OperatorPq storage k = operatorPq[operator];
+        return (address(k.verifier), k.publicKey);
+    }
+
+    function pqKeyProofDigest(address operator, bytes calldata pqPublicKey, address verifier)
+        public
+        view
+        returns (bytes32)
+    {
+        return _digest(keccak256(abi.encode(PQ_KEY_TYPEHASH, operator, keccak256(pqPublicKey), verifier)));
+    }
+
+    // ------------------------------------------------------------------ provable faults: on-chain evidence
+
+    /// A relayer promises on-chain to submit this nullifier's spend by deadline. The promise is pool state, so a
+    /// fault needs no signature and a quantum attacker cannot fabricate one for an honest relayer.
+    function commitRelay(address pool, uint256 nullifier, uint256 maxFee, uint64 deadline) external {
+        if (!ledger.isPool(pool)) revert UnknownPool();
+        if (deadline <= block.timestamp) revert OutOfBounds();
+        bytes32 k = keccak256(abi.encode(msg.sender, pool, nullifier));
+        if (relayDeadline[k] != 0) revert AlreadyDone();
+        relayDeadline[k] = deadline;
+        emit RelayCommitted(msg.sender, pool, nullifier, maxFee, deadline);
+    }
+
+    /// The committed deadline passed and the pool shows the nullifier unspent.
+    function challengeRelayCommitment(address relayer, address pool, uint256 nullifier) external {
+        uint64 deadline = relayDeadline[keccak256(abi.encode(relayer, pool, nullifier))];
+        if (deadline == 0) revert NotAFault();
+        if (block.timestamp <= deadline) revert TooEarly();
+        if (INullifierView(pool).nullifiers(nullifier)) revert NotAFault();
+        _slashOnce(keccak256(abi.encode("relay", relayer, pool, nullifier)), relayer, RELAYER, relaySlashBps);
+    }
+
+    // ------------------------------------------------------------------ provable faults: signed statements
+
     /// Relayer liveness: the relayer signed "I will submit this nullifier's spend by deadline".
     /// If the deadline passed and the pool shows the nullifier unspent, the bond is slashed.
     function challengeRelayer(
@@ -234,10 +318,9 @@ contract WorkBond is Governed {
         if (INullifierView(pool).nullifiers(nullifier)) revert NotAFault();
         bytes32 structHash = keccak256(abi.encode(RELAY_TYPEHASH, relayer, pool, nullifier, maxFee, deadline));
         if (_recover(structHash, sig) != relayer) revert BadSignature();
-        bytes32 id = keccak256(abi.encode("relay", relayer, pool, nullifier));
-        if (faultUsed[id]) revert AlreadyDone();
-        faultUsed[id] = true;
-        _slash(relayer, RELAYER, relaySlashBps);
+        // A relayer with a PQ key is held to on-chain commitments only: an ECDSA signature alone is forgeable.
+        if (operatorPq[relayer].publicKey.length != 0) revert PqKeyRequired();
+        _slashOnce(keccak256(abi.encode("relay", relayer, pool, nullifier)), relayer, RELAYER, relaySlashBps);
     }
 
     /// Attestor equivocation: two signed, conflicting verdicts for the same subject and epoch.
@@ -257,16 +340,58 @@ contract WorkBond is Governed {
         if (_recover(keccak256(abi.encode(ATTEST_TYPEHASH, attestor, subject, epoch, verdictB)), sigB) != attestor) {
             revert BadSignature();
         }
-        bytes32 id = keccak256(abi.encode("attest", attestor, subject, epoch));
-        if (faultUsed[id]) revert AlreadyDone();
-        faultUsed[id] = true;
-        _slash(attestor, ATTESTOR, equivocationSlashBps);
+        // An attestor with a PQ key can only be slashed with hybrid evidence (challengeAttestorHybrid).
+        if (operatorPq[attestor].publicKey.length != 0) revert PqKeyRequired();
+        _slashOnce(keccak256(abi.encode("attest", attestor, subject, epoch)), attestor, ATTESTOR, equivocationSlashBps);
+    }
+
+    struct HybridVerdict {
+        bytes32 verdict;
+        bytes ecdsaSig;
+        bytes pqSig;
+    }
+
+    /// Attestor equivocation with hybrid statements: each verdict carries an ECDSA signature and an SLH-DSA
+    /// signature over the same EIP-712 digest. Forging it needs both keys.
+    function challengeAttestorHybrid(
+        address attestor,
+        uint256 subject,
+        uint64 epoch,
+        HybridVerdict calldata a,
+        HybridVerdict calldata b
+    ) external {
+        OperatorPq storage k = operatorPq[attestor];
+        if (k.publicKey.length == 0) revert PqKeyRequired();
+        if (a.verdict == b.verdict) revert NotAFault();
+        _checkHybrid(k, attestor, subject, epoch, a);
+        _checkHybrid(k, attestor, subject, epoch, b);
+        _slashOnce(keccak256(abi.encode("attest", attestor, subject, epoch)), attestor, ATTESTOR, equivocationSlashBps);
+    }
+
+    function _checkHybrid(
+        OperatorPq storage k,
+        address attestor,
+        uint256 subject,
+        uint64 epoch,
+        HybridVerdict calldata h
+    ) internal view {
+        bytes32 structHash = keccak256(abi.encode(ATTEST_TYPEHASH, attestor, subject, epoch, h.verdict));
+        if (_recover(structHash, h.ecdsaSig) != attestor) revert BadSignature();
+        if (!k.verifier.verify(k.publicKey, PQ_ATTEST_CONTEXT, abi.encodePacked(_digest(structHash)), h.pqSig)) {
+            revert BadSignature();
+        }
     }
 
     /// TODO(compliance layer): curator faults (including a deposit on its own committed sanctions
     /// snapshot; missing weekly roots) need the association-set registry. Interface reserved.
     function challengeCurator(address, bytes calldata) external pure {
         revert NotImplemented();
+    }
+
+    function _slashOnce(bytes32 id, address operator, uint8 role, uint256 bps) internal {
+        if (faultUsed[id]) revert AlreadyDone();
+        faultUsed[id] = true;
+        _slash(operator, role, bps);
     }
 
     function _slash(address operator, uint8 role, uint256 bps) internal {
@@ -290,8 +415,12 @@ contract WorkBond is Governed {
         // Reject malleable signatures (EIP-2).
         if (uint256(s) > 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0) revert BadSignature();
         if (v != 27 && v != 28) revert BadSignature();
-        signer = ecrecover(keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, structHash)), v, r, s);
+        signer = ecrecover(_digest(structHash), v, r, s);
         if (signer == address(0)) revert BadSignature();
+    }
+
+    function _digest(bytes32 structHash) internal view returns (bytes32) {
+        return keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, structHash));
     }
 
     function _role(uint8 role) internal pure {
@@ -311,6 +440,14 @@ contract WorkBond is Governed {
         _role(role);
         meter[role] = value;
         emit ParamsChanged("meter");
+    }
+
+    /// Verifier for new PQ registrations. Must be a contract. Registered operators keep the verifier they proved
+    /// their key against, so governance cannot make an operator unslashable (or slashable) after the fact.
+    function setPqVerifier(IPqSigVerifier value) external onlyGoverned {
+        if (address(value).code.length == 0) revert ZeroAddress();
+        pqVerifier = value;
+        emit ParamsChanged("pqVerifier");
     }
 
     function setSlashParams(uint256 relayBps, uint256 equivocationBps, uint256 challengerBps_) external onlyGoverned {
