@@ -288,6 +288,7 @@ function renderVault(): void {
       ownerPub: keys.ownerPub,
       viewPublicKey: keys.viewPublicKey,
       spendPublicKey: keys.spendPublicKey,
+      pqViewPublicKey: keys.pqViewPublicKey,
     });
   }
   fillSelect("send-note", chain, unlocked?.payload.notes ?? []);
@@ -560,7 +561,7 @@ async function transfer(mode: "send" | "withdraw"): Promise<void> {
       await refreshPool(true);
     }
     if (mode === "send" && giftTo && spend.outputs[0].value > 0n) {
-      const gift = await sealNoteGift(giftTo.viewPublicKey, {
+      const gift = await sealNoteGift(giftTo, {
         v: 1,
         chainKey: chain.id,
         commitment: spend.outputs[0].commitment.toString(),
@@ -609,7 +610,7 @@ async function transfer(mode: "send" | "withdraw"): Promise<void> {
     await refreshPool(true);
   }
   if (mode === "send" && giftTo && spend.outputs[0].value > 0n) {
-    const gift = await sealNoteGift(giftTo.viewPublicKey, {
+    const gift = await sealNoteGift(giftTo, {
       v: 1,
       chainKey: chain.id,
       commitment: spend.outputs[0].commitment.toString(),
@@ -676,7 +677,7 @@ async function importGift(): Promise<void> {
   const unlocked = requireVault();
   if (!unlocked.payload.identity) throw new Error("Unlock notes first.");
   const keys = keysFromIdentity(unlocked.payload.identity);
-  const gift = await openNoteGift(keys.viewPrivateKey, $<HTMLTextAreaElement>("gift-in").value);
+  const gift = await openNoteGift(keys, $<HTMLTextAreaElement>("gift-in").value);
   if (unlocked.payload.notes.some((note) => note.commitment === gift.commitment)) {
     throw new Error("That note is already in this browser.");
   }

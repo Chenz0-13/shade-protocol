@@ -1,6 +1,6 @@
 import type { webcrypto } from "node:crypto";
 import { bytesToHex, hexToBytes } from "../core/crypto/field.js";
-import type { PrivacyKeys } from "../core/crypto/keys.js";
+import { withPqKeys, type PrivacyKeys } from "../core/crypto/keys.js";
 import { ownerAddress } from "../core/crypto/note.js";
 import { base64ToBytes, bytesToBase64, copyBytes } from "./bytes.js";
 
@@ -81,14 +81,15 @@ export function keysFromIdentity(identity: VaultIdentity): PrivacyKeys {
   if (ownerAddress(spendingKey) !== ownerPub) {
     throw new VaultError("The saved shielded identity does not match its spending key.");
   }
-  return {
+  // The PQ viewing key is re-derived from the spending key, so old vault files need no migration.
+  return withPqKeys({
     spendingKey,
     ownerPub,
     viewPrivateKey: hexToBytes(identity.viewPrivateKey),
     viewPublicKey: hexToBytes(identity.viewPublicKey),
     spendPrivateKey: hexToBytes(identity.spendPrivateKey),
     spendPublicKey: hexToBytes(identity.spendPublicKey),
-  };
+  });
 }
 
 export function shieldedBalance(notes: readonly VaultNote[], chainKey: string): bigint {
