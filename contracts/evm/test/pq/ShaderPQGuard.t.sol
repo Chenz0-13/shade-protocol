@@ -42,11 +42,12 @@ contract ShaderPQGuardTest is Test {
     bytes internal pk1;
     bytes internal pk2;
     address internal guardAddr;
-    bytes32 internal constant ACTION_TYPEHASH = keccak256(
-        "PQGuardAction(uint256 chainId,address guard,address target,bytes32 dataHash,uint256 nonce,uint256 deadline)"
-    );
+    bytes32 internal constant DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 internal constant ACTION_TYPEHASH =
+        keccak256("PQGuardAction(address target,bytes data,uint256 nonce,uint256 deadline)");
     bytes32 internal constant KEY_PROOF_TYPEHASH =
-        keccak256("PQGuardKeyProof(uint256 chainId,address guard,address ecdsaKey,bytes32 pqKeyHash,address verifier)");
+        keccak256("PQGuardKeyProof(address ecdsaKey,bytes pqPublicKey,address verifier)");
 
     function setUp() public {
         vm.warp(1_800_000_000);
@@ -65,17 +66,22 @@ contract ShaderPQGuardTest is Test {
 
     // ---- signing messages (all computed from the deterministic setUp) ----
 
-    function _keyProof(address ecdsaKey, bytes memory pk) internal view returns (bytes32) {
+    function _domain() internal view returns (bytes32) {
         return
-            keccak256(
-                abi.encode(KEY_PROOF_TYPEHASH, block.chainid, guardAddr, ecdsaKey, keccak256(pk), address(verifier))
-            );
+            keccak256(abi.encode(DOMAIN_TYPEHASH, keccak256("ShaderPQGuard"), keccak256("2"), block.chainid, guardAddr));
+    }
+
+    function _keyProof(address ecdsaKey, bytes memory pk) internal view returns (bytes32) {
+        bytes32 structHash = keccak256(abi.encode(KEY_PROOF_TYPEHASH, ecdsaKey, keccak256(pk), address(verifier)));
+        return keccak256(abi.encodePacked("\x19\x01", _domain(), structHash));
+    }
+
+    function _actionStruct(bytes memory data, uint256 n) internal view returns (bytes32) {
+        return keccak256(abi.encode(ACTION_TYPEHASH, address(timelock), keccak256(data), n, DEADLINE));
     }
 
     function _action(bytes memory data, uint256 n) internal view returns (bytes32) {
-        return keccak256(
-            abi.encode(ACTION_TYPEHASH, block.chainid, guardAddr, address(timelock), keccak256(data), n, DEADLINE)
-        );
+        return keccak256(abi.encodePacked("\x19\x01", _domain(), _actionStruct(data, n)));
     }
 
     function _queue(address to, bytes memory call, bytes32 salt) internal pure returns (bytes memory) {
@@ -146,6 +152,13 @@ contract ShaderPQGuardTest is Test {
         for (uint256 i; i < names.length; ++i) {
             console.log("PQMSG", names[i], vm.toString(msgs[i]));
         }
+        // Inputs for the independent EIP-712 check (viem) in the fixture generator.
+        console.log("PQCTX chainId", block.chainid);
+        console.log("PQCTX guard", guardAddr);
+        console.log("PQCTX timelock", address(timelock));
+        console.log("PQCTX verifier", address(verifier));
+        console.log("PQCTX ecdsa1", vm.addr(ECDSA1));
+        console.log("PQDATA act0", vm.toString(_data0()));
     }
 
     function _handOver() internal {
@@ -167,6 +180,64 @@ contract ShaderPQGuardTest is Test {
         assertEq(address(guard), guardAddr);
         assertEq(guard.keyProofDigest(vm.addr(ECDSA1), pk1, address(verifier)), _keyProof(vm.addr(ECDSA1), pk1));
         assertEq(guard.actionDigest(_data0(), 0, DEADLINE), _action(_data0(), 0));
+    }
+
+    function test_Eip712DomainAndDigests() public view {
+        assertEq(guard.domainSeparator(), _domain());
+        (bytes1 fields, string memory name, string memory version, uint256 chainId, address vc, bytes32 salt,) =
+            guard.eip712Domain();
+        assertEq(fields, hex"0f");
+        assertEq(name, "ShaderPQGuard");
+        assertEq(version, "2");
+        assertEq(chainId, block.chainid);
+        assertEq(vc, address(guard));
+        assertEq(salt, bytes32(0));
+        // viem's hashTypedData (an independent EIP-712 implementation) produced the same digests in the generator.
+        assertEq(guard.actionDigest(_data0(), 0, DEADLINE), vm.parseJsonBytes32(fx, ".eip712.act0.digest"));
+        assertEq(
+            guard.keyProofDigest(vm.addr(ECDSA1), pk1, address(verifier)),
+            vm.parseJsonBytes32(fx, ".eip712.pop1.digest")
+        );
+    }
+
+    /// A signature made by a standard wallet API (viem signTypedData = eth_signTypedData_v4) is accepted as is.
+    function test_AcceptsWalletTypedDataSignature() public {
+        _handOver();
+        bytes memory walletSig = vm.parseJsonBytes(fx, ".eip712.act0.ecdsaSig");
+        assertEq(walletSig, _ecdsa(ECDSA1, _action(_data0(), 0)), "RFC 6979: same key, same digest, same signature");
+        guard.execute(_data0(), DEADLINE, walletSig, _sig("act0"));
+        assertEq(guard.nonce(), 1);
+    }
+
+    /// Signatures over anything but the typed digest are refused: the bare struct hash, the old v1 digest, and a
+    /// typed digest for another guard address (another domain).
+    function test_RejectsNonTypedOrOtherDomainEcdsa() public {
+        _handOver();
+        bytes memory data = _data0();
+        bytes memory pq = _sig("act0");
+        vm.expectRevert(ShaderPQGuard.BadEcdsaSignature.selector);
+        guard.execute(data, DEADLINE, _ecdsa(ECDSA1, _actionStruct(data, 0)), pq);
+        bytes32 oldV1 = keccak256(
+            abi.encode(
+                keccak256(
+                    "PQGuardAction(uint256 chainId,address guard,address target,bytes32 dataHash,uint256 nonce,uint256 deadline)"
+                ),
+                block.chainid,
+                guardAddr,
+                address(timelock),
+                keccak256(data),
+                0,
+                DEADLINE
+            )
+        );
+        vm.expectRevert(ShaderPQGuard.BadEcdsaSignature.selector);
+        guard.execute(data, DEADLINE, _ecdsa(ECDSA1, oldV1), pq);
+        bytes32 otherDomain = keccak256(
+            abi.encode(DOMAIN_TYPEHASH, keccak256("ShaderPQGuard"), keccak256("2"), block.chainid, address(0xBEEF))
+        );
+        bytes32 foreign = keccak256(abi.encodePacked("\x19\x01", otherDomain, _actionStruct(data, 0)));
+        vm.expectRevert(ShaderPQGuard.BadEcdsaSignature.selector);
+        guard.execute(data, DEADLINE, _ecdsa(ECDSA1, foreign), pq);
     }
 
     function test_ConstructorNeedsKeyProof() public {

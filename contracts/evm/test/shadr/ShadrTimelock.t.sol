@@ -77,6 +77,11 @@ contract ShadrTimelockTest is ShadrBase {
         assertEq(tl.proposer(), address(0xBEEF));
     }
 
+    function testConstructorRejectsZeroProposer() public {
+        vm.expectRevert(ShadrTimelock.BadProposer.selector);
+        new ShadrTimelock(address(0), block.timestamp + 730 days);
+    }
+
     function testOssifyTimeIsBounded() public {
         vm.expectRevert(ShadrTimelock.BadOssifyTime.selector);
         new ShadrTimelock(proposer, block.timestamp + 4 * 365 days);

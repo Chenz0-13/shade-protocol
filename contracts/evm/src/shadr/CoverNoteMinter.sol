@@ -235,7 +235,7 @@ contract CoverNoteMinter is Governed, PoseidonTrees {
             } else {
                 if (!IERC20Like(asset).approve(pool, total)) revert TransferFailed();
                 IShieldedNoteMint(pool).mintCoverNotes(b.commitments, denomination);
-                IERC20Like(asset).approve(pool, 0);
+                if (!IERC20Like(asset).approve(pool, 0)) revert TransferFailed();
             }
         } else {
             address target = shadrPool;
@@ -243,7 +243,7 @@ contract CoverNoteMinter is Governed, PoseidonTrees {
             ledger.releaseShadr(address(this), total);
             if (!shadr.approve(target, total)) revert TransferFailed();
             IShieldedNoteMint(target).mintCoverNotes(b.commitments, denomination);
-            shadr.approve(target, 0);
+            if (!shadr.approve(target, 0)) revert TransferFailed();
         }
         emit BatchSettled(pool, rail, week, denomination, n);
     }

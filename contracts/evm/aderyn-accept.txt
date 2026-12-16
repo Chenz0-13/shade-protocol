@@ -11,6 +11,7 @@ state-variable-could-be-immutable
 unsafe-erc20-operation
 unused-public-function
 unspecific-solidity-pragma
+# Added with the SHADR and PQ guard contracts (pq/s1-hygiene). Reasons in docs/security-tooling.md.
 ecrecover
 large-numeric-literal
 missing-inheritance

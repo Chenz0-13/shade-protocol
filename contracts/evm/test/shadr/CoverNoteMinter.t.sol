@@ -120,6 +120,7 @@ contract CoverNoteMinterTest is ShadrBase {
         minter.settle(p, 1, week, 1000e18);
         assertEq(sp.mintedNotes(), 8);
         assertEq(token.balanceOf(address(sp)), 8000e18);
+        assertEq(token.allowance(address(minter), address(sp)), 0, "approval is reset and checked");
     }
 
     function testRejectAllVerifierBlocksEverything() public {
