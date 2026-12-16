@@ -5,6 +5,7 @@ import { encodeShieldedTransferCall } from "../app/evmCall.js";
 import { postRpc, RpcError } from "./rpc.js";
 import type { InfoResponse, RelayRequest, RelayerChain, StatusResponse } from "./types.js";
 import { RelayError, gasAllowsRelay, validateRelayRequest } from "./validate.js";
+import type { RelayJobStore } from "./db.js";
 
 const MAX_BODY = 48 * 1024;
 
@@ -18,6 +19,8 @@ export interface RelayerOptions {
   maxBodyBytes?: number;
   rpc?: (url: string, method: string, params: unknown[]) => Promise<unknown>;
   log?: (event: { status: string; chainId?: number; id?: string; tx?: string }) => void;
+  /** Optional Neon job log. Writes are fail-open and never block relaying. */
+  jobs?: RelayJobStore;
 }
 
 export function createRelayer(options: RelayerOptions): ReturnType<typeof createServer> {
@@ -30,6 +33,7 @@ export function createRelayer(options: RelayerOptions): ReturnType<typeof create
   const log = options.log ?? defaultLog;
   const rate = options.ratePerMinute ?? 30;
   const maxBody = options.maxBodyBytes ?? MAX_BODY;
+  const store = options.jobs;
 
   async function enqueue<T>(chainId: number, task: () => Promise<T>): Promise<T> {
     const previous = locks.get(chainId) ?? Promise.resolve();
@@ -88,6 +92,7 @@ export function createRelayer(options: RelayerOptions): ReturnType<typeof create
           const job: StatusResponse = { id, status: "submitted", chainId: accepted.chain.chainId, txHash };
           remember(jobs, job);
           log({ status: "submitted", chainId: job.chainId, id, tx: txHash });
+          store?.record({ id, chainId: job.chainId, pool: accepted.chain.pool, txHash, status: "submitted", feeWei: accepted.chain.fee });
           send(response, 202, job);
           void watch(accepted.chain, id, txHash, accepted.nullifier);
         } catch (error) {
@@ -166,11 +171,13 @@ export function createRelayer(options: RelayerOptions): ReturnType<typeof create
         if (!job) return;
         if (status === "0x1") {
           jobs.set(id, { ...job, status: "confirmed" });
+          store?.update(id, "confirmed");
           log({ status: "confirmed", chainId: chain.chainId, id, tx: txHash });
           return;
         }
         if (status === "0x0") {
           jobs.set(id, { ...job, status: "failed" });
+          store?.update(id, "failed", "The transaction reverted on chain.");
           nullifiers.delete(nullifier);
           log({ status: "failed", chainId: chain.chainId, id, tx: txHash });
           return;

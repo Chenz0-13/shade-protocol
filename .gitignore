@@ -33,3 +33,12 @@ contracts/shade-crypto/fuzz/corpus/
 
 
 provers/plonky3-spike/target/
+
+# Relayer runtime files on the hosting box (never commit secrets or logs)
+*.log
+relayer/run/neon.env
+relayer/run/cf/
+relayer/run/state/
+relayer/run/bin/
+relayer/run/*.lock
+circuits/pinned/
