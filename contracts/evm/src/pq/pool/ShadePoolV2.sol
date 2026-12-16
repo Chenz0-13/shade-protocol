@@ -76,6 +76,16 @@ contract ShadePoolV2 is Governed {
     error ExitNotIncluded(uint256 nf);
     error BadCaps();
     error NothingOwed();
+    error Reentrancy();
+
+    uint256 private entered = 1;
+
+    modifier nonReentrant() {
+        if (entered != 1) revert Reentrancy();
+        entered = 2;
+        _;
+        entered = 1;
+    }
 
     constructor(address timelock_, address hasher_, uint256 unit_, uint256 emptyRoot_) Governed(timelock_) {
         if (hasher_ == address(0) || unit_ == 0) revert ZeroAddress();
@@ -109,8 +119,9 @@ contract ShadePoolV2 is Governed {
 
     /// Queue a note commitment; a later batch inserts it (deposit records must follow queue order).
     function deposit(uint256[8] calldata cm) external payable {
+        if (msg.value % unit != 0) revert BadValue();
         uint256 amount = msg.value / unit;
-        if (amount == 0 || amount > MAX_VALUE || amount * unit != msg.value) revert BadValue();
+        if (amount == 0 || amount > MAX_VALUE) revert BadValue();
         if (tvlCap != 0 && address(this).balance > tvlCap) revert OverCap();
         for (uint256 i = 0; i < 8; i++) {
             if (cm[i] >= P) revert BadValue();
@@ -141,11 +152,17 @@ contract ShadePoolV2 is Governed {
     }
 
     /// Permissionless: aggregators submit batches; a user can submit a solo batch (one item) the same way.
+    // Slither still reports reentrancy-eth on the failed-payout credit to `owed`.
+    // Payouts now run only after pool state is final, and submitBatch and claim
+    // share this lock, so that callback cannot re-enter either function.
+    // slither-disable-next-line reentrancy-eth
     function submitBatch(bytes calldata proof, uint256[8] calldata newRoot, bytes calldata recs, bytes calldata wds)
         external
+        nonReentrant
     {
+        if (recs.length % RECORD_BYTES != 0) revert BadBatch();
         uint256 n = recs.length / RECORD_BYTES;
-        if (n == 0 || n * RECORD_BYTES != recs.length || n > maxBatchItems || n & (n - 1) != 0) revert BadBatch();
+        if (n == 0 || n > maxBatchItems || n & (n - 1) != 0) revert BadBatch();
         if (proof.length > MAX_PROOF_BYTES || proof.length == 0) revert BadProofSize();
         uint256 logN = 10;
         for (uint256 k = n; k > 1; k >>= 1) {
@@ -158,7 +175,7 @@ contract ShadePoolV2 is Governed {
         uint256[8] memory chain = hasher.recordChain(recs, wds, address(this));
         uint256[25] memory pv;
         uint256 oldRoot = root;
-        uint256 packed;
+        uint256 packed = 0;
         for (uint256 i = 0; i < 8; i++) {
             pv[i] = (oldRoot >> (32 * i)) & 0xffffffff;
             if (newRoot[i] >= P) revert BadBatch();
@@ -178,14 +195,20 @@ contract ShadePoolV2 is Governed {
 
     function _applyRecords(bytes calldata recs, bytes calldata wds) internal {
         uint256 n = recs.length / RECORD_BYTES;
-        uint256 w;
+        uint256 w = 0;
         uint256 head = depositHead;
         uint256 epoch = block.timestamp / EPOCH;
+        // Pay only after every record is applied, so a recipient callback cannot
+        // re-enter while depositHead, nullifiers, or the epoch total are still stale.
+        address[] memory payTo = new address[](MAX_BATCH * 2);
+        uint256[] memory payAmt = new uint256[](MAX_BATCH * 2);
+        uint256 payCount = 0;
         for (uint256 j = 0; j < n; j++) {
             uint256 o = j * RECORD_BYTES;
             uint256 amount = uint32(bytes4(recs[o + 1:o + 5]));
             if (uint8(recs[o]) == 1) {
                 if (amount == 0) continue; // padding
+                // slither-disable-next-line uninitialized-local
                 uint256[8] memory cm;
                 for (uint256 i = 0; i < 8; i++) {
                     cm[i] = uint32(bytes4(recs[o + 21 + 4 * i:o + 25 + 4 * i]));
@@ -194,6 +217,7 @@ contract ShadePoolV2 is Governed {
                     revert DepositMismatch(head);
                 }
                 head++;
+                depositHead = head;
                 continue;
             }
             uint256 nf = uint256(uint128(bytes16(recs[o + 5:o + 21])));
@@ -211,21 +235,32 @@ contract ShadePoolV2 is Governed {
                 if (used > epochWithdrawCap) revert OverCap();
                 withdrawnInEpoch[epoch] = used;
             }
-            _pay(recipient, value - fee);
-            _pay(relayer, fee);
+            payTo[payCount] = recipient;
+            payAmt[payCount] = value - fee;
+            payCount++;
+            payTo[payCount] = relayer;
+            payAmt[payCount] = fee;
+            payCount++;
             emit Withdrawn(nf, recipient, value - fee, relayer, fee);
         }
         depositHead = head;
+        for (uint256 i = 0; i < payCount; i++) {
+            _pay(payTo[i], payAmt[i]);
+        }
     }
 
     /// Close satisfied or expired exit requests at the head of the queue; while the head request is overdue and
     /// inside its solo window, a batch must include it.
     function _checkExits() internal {
         uint256 h = exitHead;
+        uint256 pending = exitRequests.length - h;
+        address[] memory refundTo = new address[](pending);
+        uint256 refundCount = 0;
         while (h < exitRequests.length) {
             ExitRequest memory r = exitRequests[h];
             if (nullifierUsed[r.nf]) {
-                _pay(r.requester, exitBond);
+                refundTo[refundCount] = r.requester;
+                refundCount++;
                 emit ExitClosed(h, true);
                 h++;
                 continue;
@@ -237,6 +272,9 @@ contract ShadePoolV2 is Governed {
             h++;
         }
         exitHead = h;
+        for (uint256 i = 0; i < refundCount; i++) {
+            _pay(refundTo[i], exitBond);
+        }
     }
 
     function _pay(address to, uint256 value) internal {
@@ -248,7 +286,7 @@ contract ShadePoolV2 is Governed {
         }
     }
 
-    function claim() external {
+    function claim() external nonReentrant {
         uint256 v = owed[msg.sender];
         if (v == 0) revert NothingOwed();
         owed[msg.sender] = 0;

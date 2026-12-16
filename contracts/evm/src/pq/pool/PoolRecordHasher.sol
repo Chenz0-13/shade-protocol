@@ -51,8 +51,8 @@ contract PoolRecordHasher {
         returns (uint256[8] memory chain)
     {
         address perm = p2;
+        if (recs.length % RECORD_BYTES != 0) revert BadRecord(type(uint256).max);
         uint256 n = recs.length / RECORD_BYTES;
-        if (n * RECORD_BYTES != recs.length) revert BadRecord(type(uint256).max);
         assembly ("memory-safe") {
             // scratch: S = state (512 bytes), K = keccak preimage (108 bytes)
             let S := mload(0x40)

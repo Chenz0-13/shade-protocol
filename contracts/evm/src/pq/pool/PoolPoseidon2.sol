@@ -84,6 +84,7 @@ library PoolPoseidon2 {
 
     /// C(a, b) = P(a || b)[0..8], the 2-to-1 compression used by the tree and the chain.
     function compress(uint256[8] memory a, uint256[8] memory b) internal pure returns (uint256[8] memory out) {
+        // slither-disable-next-line uninitialized-local
         uint256[16] memory s;
         for (uint256 i = 0; i < 8; i++) {
             s[i] = a[i];
