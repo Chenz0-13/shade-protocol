@@ -1,0 +1,12 @@
+127.0.0.1	localhost
+::1	localhost ip6-localhost ip6-loopback
+fe00::0	ip6-localnet
+ff00::0	ip6-mcastprefix
+ff02::1	ip6-allnodes
+ff02::2	ip6-allrouters
+127.0.0.1	grok-bot-vm-452171930
+# Real Cloudflare Tunnel edge IPs (DoH 2026-11-20). The box DNS maps these
+# names to 198.18.0.1, which accepts TCP but cannot complete the edge TLS.
+198.41.192.27	region1.v2.argotunnel.com
+198.41.200.113	region2.v2.argotunnel.com
+104.18.25.129	management.argotunnel.com
