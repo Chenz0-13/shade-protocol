@@ -68,6 +68,15 @@ Aderyn 0.6.8 is built from the retained source archive (sha256 `2d4afdb52bae30f8
 
 The `1c1bba7` gate failed on `eth-send-unchecked-address` and stopped. The same SARIF already contained `internal-function-used-once`, `unused-error`, and `unused-state-variable`, so accepting only the first id would have failed the next run on the second.
 
+### Local run on ERC-20 pool custody (17 Dec 2026)
+
+Slither 0.11.6 with the repo config exited 0. No high or medium findings. The new low and informational notes are
+the same classes already described: `return-bomb` on the 50k-gas ETH bond refund (the same stipend as `_pay`),
+`timestamp` on the existing deposit TTL and exit windows, and a storage update inside `clearExpiredDeposits`
+while it refunds a prefix. Token calls copy at most 32 bytes of returndata. Aderyn 0.6.8's gate passed with no
+new rule id. The `uint96` queue store is checked against `MAX_VALUE` in the same function, which is what keeps
+`unsafe-casting` quiet.
+
 ### Local run on the pool-v2 liveness fix (16 Dec 2026, branch pq/s5-pool-v2)
 
 Slither 0.11.6 with the repo config (`fail_on` medium) exited 0. The run reported 55 findings, none high or medium. Aderyn 0.6.8's gate passed with the four ids above included; no other id appeared. Medusa 1.5.1 with `medusa.json` (2 workers, test limit 100) passed `property_balance`, `property_root_known`, and the deposit assertion: 135 calls, 0 failures. It stopped because the transaction limit was reached. The campaign fuzzes `CryticShade`, the v1 harness, so it does not generate pool-v2 proofs.

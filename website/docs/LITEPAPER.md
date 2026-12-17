@@ -47,7 +47,7 @@ Agreed plan: hash-only commitments, hybrid ML-KEM note encryption, and a verifie
 | Rust/Stylus pool v2 verifier (about 202k gas per withdrawal at 32 items, local Nitro node) | Planned: swap in through the timelock once Stylus activations reopen |
 | Solana and NEAR proofs | Stay on Groth16 for now, labelled as not post-quantum |
 
-Pool v2 uses hash-only commitments and batched Plonky3 STARK proofs, up to 32 items per batch, with about 105 bits of estimated security and per-pool caps set by the timelock. A 32-item withdrawal batch cost about 491k gas per withdrawal on testnet, down from about 10.5M in the first run. Without recursion, the builder of a batch proof sees the spends in that batch; a user can submit a solo batch of one instead.
+Pool v2 uses hash-only commitments and batched Plonky3 STARK proofs, up to 32 items per batch, with about 105 bits of estimated security and per-pool caps set by the timelock. Each deployment custodies one asset, native ETH or one ERC-20 such as testnet USDC or SHADR. Testnet only, unaudited. A 32-item withdrawal batch cost about 491k gas per withdrawal on testnet, down from about 10.5M in the first run. Without recursion, the builder of a batch proof sees the spends in that batch; a user can submit a solo batch of one instead.
 
 The SLH-DSA verifier is adapted from Mortise (MIT licence), with attribution kept.
 
@@ -139,7 +139,7 @@ The long-term direction is to make SHADR itself private money: held as shielded 
 **PM-2. Smooth private transfers of existing assets on an L2 testnet.** Target: after PM-1.
 - Private send and receive of ETH and USDC on the L2 testnet, submitted through the relayer so users need no gas wallet.
 - Encrypted memos and note discovery that work without the user scanning by hand; note format v3 (hybrid X-Wing) delivery for every recipient that supports it.
-- Pool v2 holds native ETH only today (the v1 `ShadePool` has `depositToken` for ERC-20s), so USDC needs ERC-20 support in pool v2 or a v1 ERC-20 pool path.
+- Pool v2 custodies one asset per deployment. Native ETH is `address(0)`. Testnet USDC and SHADR are separate pools, each with its own `unit` and caps. The live Robinhood pool is still the ETH deployment; a token pool is a new deploy. The app and relayer are not wired to those pools yet.
 - ERC-5564 stealth-address withdrawals, with stealth meta-addresses registered under ERC-6538, so ETH and USDC can move into and out of the pool without linking the on-chain withdrawal address to a known wallet. This sits alongside the ERC-20 support above. It does not replace the shielded note.
 - *Exit criteria:* a testnet user can shield, privately send and withdraw ETH and USDC from the app end to end, paying the relayer fee from the note; receive works from a shielded address alone; no manual scanning step; a withdrawal can land on an ERC-5564 stealth address resolved through ERC-6538.
 

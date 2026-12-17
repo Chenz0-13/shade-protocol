@@ -42,10 +42,13 @@ contract ShadePoolV2Test is Test {
         address p2 = DataContract.deploy(hexFile(string.concat(FX, "p2code.hex")));
         hasher = new PoolRecordHasher(p2);
         uint256 empty = vm.parseUint(vm.readFile(string.concat(FX, "pool2/empty_root.txt")));
-        deployCodeTo("ShadePoolV2.sol:ShadePoolV2", abi.encode(TIMELOCK, address(hasher), UNIT, empty), POOL);
+        deployCodeTo(
+            "ShadePoolV2.sol:ShadePoolV2", abi.encode(TIMELOCK, address(hasher), UNIT, empty, address(0)), POOL
+        );
         pool = ShadePoolV2(payable(POOL));
         pool.setVerifier(address(verifier));
         pool.lockInit();
+        assertEq(pool.asset(), address(0));
     }
 
     function batch(string memory dir, uint256 k) internal view returns (B memory b) {
@@ -101,6 +104,7 @@ contract ShadePoolV2Test is Test {
         assertEq(BOB.balance, 60000 * UNIT - FEE2);
         assertEq(RELAYER.balance, 2 * FEE2);
         assertEq(address(pool).balance, 0);
+        assertEq(pool.tokenLiability(), 0);
         assertEq(total, 110000 * UNIT);
         console2.log("submitBatch gas, 2 deposits (execution)", g1);
         console2.log("submitBatch gas, 2 withdrawals (execution)", g2);
@@ -210,6 +214,10 @@ contract ShadePoolV2Test is Test {
         cm[7] = 2130706433;
         vm.expectRevert(ShadePoolV2.BadValue.selector);
         pool.deposit{value: 1 gwei}(cm);
+        vm.expectRevert(ShadePoolV2.WrongAsset.selector);
+        pool.depositToken(cm, UNIT);
+        vm.expectRevert(ShadePoolV2.WrongAsset.selector);
+        pool.claimEth();
     }
 
     function test_verifier_slot_timelock_only() public {

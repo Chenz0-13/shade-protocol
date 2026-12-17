@@ -24,7 +24,7 @@ if (process.argv[2] === "deploy") {
   const me = await wallet.getAddress();
   res.pools = {};
   for (const [k, ver] of [["sol", bench.addresses.solidityVerifier], ["sty", bench.addresses.stylusVerifier]]) {
-    const pool = (await send({ data: pa.bytecode.object + coder.encode(["address", "address", "uint256", "uint256"], [me, hs, 1000000000n, empty]).slice(2) })).contractAddress;
+    const pool = (await send({ data: pa.bytecode.object + coder.encode(["address", "address", "uint256", "uint256", "address"], [me, hs, 1000000000n, empty, ethers.ZeroAddress]).slice(2) })).contractAddress;
     await send({ to: pool, data: P.encodeFunctionData("setVerifier", [ver]) });
     await send({ to: pool, data: P.encodeFunctionData("setCaps", [32, ethers.parseEther("10"), ethers.parseEther("10"), ethers.parseEther("0.00001")]) });
     res.pools[k] = pool;

@@ -169,7 +169,18 @@ The earlier setting (blowup 64, 28 queries, 20 bits) gave about 104 bits. Proofs
 
 Optimisations included a raw-bytecode Poseidon2 permutation, a Yul record chain, verifier hot-path rewrites and a 64-coefficient final FRI polynomial. With Stylus, calldata (about 1.3M) and the record chain (about 3.1M for 32 records) dominate.
 
-### 7.6 Stylus path (planned)
+### 7.6 One pool per asset
+
+Testnet only, unaudited. A ShadePoolV2 deployment custodies one asset. `address(0)` is native ETH. Any other
+address is the only ERC-20 that pool holds, so testnet USDC and SHADR are separate pools. The STARK circuit is
+unchanged. A withdrawal proof commits the pool address inside `keccak(chainid, pool, recipient, relayer, fee)`,
+so a proof that pays the USDC pool cannot pay the ETH pool. Deposit records do not pay; they only open a queue
+entry that pool already funded in its own asset. Caps are in that asset's base units. `unit` turns a circuit
+amount below 2^28 into those units, which is how a 6-decimal token and an 18-decimal token stay apart. The
+exit bond stays native ETH on every pool. Token transfers must move the exact declared amount. A shortfall
+against the pool's accounted liability freezes token flows instead of paying one note with another's tokens.
+
+### 7.7 Stylus path (planned)
 
 `provers/pq-pool-stylus` is a no_std Rust port of the reference verifier with the same `verifyBatch(bytes,uint256[25])` interface and proof encoding. Stylus activations are paused chain-wide (ArbWasm activation gas set to 2^64−1), and activation still reverted on Robinhood testnet on 15 Dec 2026. Planned once activations reopen: deploy and activate the Stylus verifier, test it against the fixtures and testnet proofs, then queue the verifier swap on the timelock and wait 14 days. The pool does not change.
 
@@ -308,7 +319,7 @@ The long-term direction is to make SHADR itself private money: held as shielded 
 **PM-2. Smooth private transfers of existing assets on an L2 testnet.** Target: after PM-1.
 - Private send and receive of ETH and USDC on the L2 testnet, submitted through the relayer so users need no gas wallet.
 - Encrypted memos and note discovery that work without the user scanning by hand; note format v3 (hybrid X-Wing) delivery for every recipient that supports it.
-- Pool v2 holds native ETH only today (the v1 `ShadePool` has `depositToken` for ERC-20s), so USDC needs ERC-20 support in pool v2 or a v1 ERC-20 pool path.
+- Pool v2 custodies one asset per deployment. Native ETH is `address(0)`. Testnet USDC and SHADR are separate pools, each with its own `unit` and caps. The live Robinhood pool is still the ETH deployment; a token pool is a new deploy. The app and relayer are not wired to those pools yet.
 - ERC-5564 stealth-address withdrawals, with stealth meta-addresses registered under ERC-6538, so ETH and USDC can move into and out of the pool without linking the on-chain withdrawal address to a known wallet. This sits alongside the ERC-20 support above. It does not replace the shielded note.
 - *Exit criteria:* a testnet user can shield, privately send and withdraw ETH and USDC from the app end to end, paying the relayer fee from the note; receive works from a shielded address alone; no manual scanning step; a withdrawal can land on an ERC-5564 stealth address resolved through ERC-6538.
 

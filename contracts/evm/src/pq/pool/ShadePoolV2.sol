@@ -6,17 +6,33 @@ import {IPoolProofVerifier} from "./PoolStarkVerifier.sol";
 import {PoolRecordHasher} from "./PoolRecordHasher.sol";
 
 /// @title ShadePoolV2 (testnet)
-/// @notice Hash-only, batched shielded pool for native ETH, verified by a post-quantum STARK (pool-v2 circuit).
+/// @notice Hash-only, batched shielded pool verified by a post-quantum STARK (pool-v2 circuit).
+/// Testnet only, unaudited.
+///
+/// Asset scope is this deployment, not a new circuit limb. `asset == address(0)` custodies native ETH.
+/// Any other address is the only ERC-20 this pool custodies (testnet USDC, SHADR, or another token).
+/// One pool per asset keeps that asset's anonymity set separate and leaves the STARK AIR, the 25 public
+/// inputs and PoolRecordHasher unchanged. A withdrawal's record chain commits
+/// `keccak(chainid, pool, recipient, relayer, fee)`, so a proof that pays this pool cannot pay another
+/// pool's asset. Deposit records carry a zero ext and do not pay; they only open a queue entry this pool
+/// already funded in its own asset.
+///
 /// - One proof per batch: membership, Lamport-signed spends, balance, range checks and the note-tree append are
 ///   all inside the proof; the contract checks the old root, the leaf position, the record chain, nullifiers,
-///   the deposit queue and the ext binding (recipient, relayer, fee) and pays out.
+///   the deposit queue and the ext binding (recipient, relayer, fee) and pays this pool's asset.
 /// - Verifier slot: swappable only by the governance timelock (14-day delay) after initialization, so the Stylus
 ///   verifier can replace the Solidity one once Stylus activations reopen.
 /// - Per-pool caps: batch size (proof size stays under the 128 KiB txpool limit), per-epoch withdrawals, TVL.
+///   Epoch and TVL caps are in this asset's base units (wei for ETH). `unit` scales a circuit amount
+///   (below 2^28) into those units, so 6-decimal USDC and 18-decimal SHADR or ETH do not share a cap.
+///   The exit bond is always native ETH, including on a token pool, and is not part of token liability.
 /// - Deposit queue: the circuit inserts cm_out = Poseidon2(note), so a commitment with no opening can never be
 ///   proved. The owner can cancel for a full refund. Once a queued deposit is older than DEPOSIT_TTL, a batch
 ///   refunds it when the next deposit record does not match, and anyone can refund an expired prefix. Later
 ///   deposits are not stuck behind it. The pending queue is capped so one batch can skip a full prefix.
+/// - Token rails: pulls and payouts accept a missing bool or a true bool, reject a false bool, and require the
+///   pool's balance to change by exactly the declared amount and the recipient's balance to rise by that amount.
+///   A shortfall against `tokenLiability` freezes token flows instead of paying one note with another's tokens.
 /// - Solo escape hatch: batch submission is permissionless (a user can prove and submit a batch of one), and a
 ///   bonded forced-inclusion queue makes aggregators include a requested nullifier or let the requester's solo
 ///   batch through. The nullifier must be one the record encoding can store, and the bond cannot be zero. A
@@ -41,6 +57,8 @@ contract ShadePoolV2 is Governed {
     uint256 internal constant PAY_GAS = 50_000;
 
     uint256 public immutable unit;
+    /// address(0) is native ETH. Any other value is the only ERC-20 this pool custodies.
+    address public immutable asset;
     PoolRecordHasher public immutable hasher;
 
     IPoolProofVerifier public verifier;
@@ -60,6 +78,11 @@ contract ShadePoolV2 is Governed {
     QueuedDeposit[] public depositQueue;
     uint256 public depositHead;
     mapping(address => uint256) public owed;
+    /// Failed exit-bond refunds on a token pool. Native pools use `owed` for every ETH payout.
+    mapping(address => uint256) public owedEth;
+    /// ERC-20 base units still owed: queued deposits, notes in the tree, and claimable token payouts.
+    /// Native pools leave this at 0. Exit-bond ETH is not included. A balance below this freezes token flows.
+    uint256 public tokenLiability;
 
     uint256 public maxBatchItems;
     uint256 public epochWithdrawCap;
@@ -87,6 +110,7 @@ contract ShadePoolV2 is Governed {
     event ExitRequested(uint256 indexed index, uint256 indexed nf, address requester);
     event ExitClosed(uint256 indexed index, bool included);
     event Owed(address indexed to, uint256 value);
+    event OwedEth(address indexed to, uint256 value);
 
     error BadValue();
     error OverCap();
@@ -104,6 +128,11 @@ contract ShadePoolV2 is Governed {
     error DepositClosed();
     error NotDepositOwner();
     error QueueFull();
+    error WrongAsset();
+    error EthNotAccepted();
+    error FeeOnTransfer();
+    error TransferFailed();
+    error Insolvent();
 
     uint256 private entered = 1;
 
@@ -114,10 +143,16 @@ contract ShadePoolV2 is Governed {
         entered = 1;
     }
 
-    constructor(address timelock_, address hasher_, uint256 unit_, uint256 emptyRoot_) Governed(timelock_) {
+    constructor(address timelock_, address hasher_, uint256 unit_, uint256 emptyRoot_, address asset_)
+        Governed(timelock_)
+    {
         if (hasher_ == address(0) || unit_ == 0) revert ZeroAddress();
+        // A full tree plus a full pending queue of max notes must fit in one uint256 liability sum.
+        if (unit_ > type(uint256).max / MAX_VALUE / (TREE_CAPACITY + MAX_PENDING_DEPOSITS)) revert BadValue();
+        if (asset_ != address(0) && asset_.code.length == 0) revert WrongAsset();
         hasher = PoolRecordHasher(hasher_);
         unit = unit_;
+        asset = asset_;
         root = emptyRoot_;
         maxBatchItems = MAX_BATCH;
         exitBond = MIN_EXIT_BOND;
@@ -148,13 +183,43 @@ contract ShadePoolV2 is Governed {
 
     // ------------------------------------------------------------------ deposits
 
-    /// Queue a note commitment. A later batch inserts it in queue order. The opening is not published here;
-    /// the circuit recomputes the commitment from the note, so this hash is not checked until a proof opens it.
+    /// Queue a note commitment funded with native ETH. A later batch inserts it in queue order. The opening is
+    /// not published here; the circuit recomputes the commitment from the note, so this hash is not checked
+    /// until a proof opens it. Token pools reject this entrypoint.
     function deposit(uint256[8] calldata cm) external payable {
+        if (asset != address(0)) revert WrongAsset();
         if (msg.value % unit != 0) revert BadValue();
         uint256 amount = msg.value / unit;
         if (amount == 0 || amount > MAX_VALUE) revert BadValue();
         if (tvlCap != 0 && address(this).balance > tvlCap) revert OverCap();
+        _queue(cm, amount);
+    }
+
+    /// Queue a note commitment funded with this pool's ERC-20. `amount` is base units and must be an exact
+    /// multiple of `unit`. The token balance must rise by `amount`; fee-on-transfer and rebasing tokens revert.
+    // State is written before the pull. A reverting token undoes the queue write. The lock stops the token
+    // from opening a second deposit in the callback. Slither does not treat that lock as a guard.
+    // slither-disable-next-line reentrancy-benign,reentrancy-no-eth
+    function depositToken(uint256[8] calldata cm, uint256 amount) external payable nonReentrant {
+        if (asset == address(0)) revert WrongAsset();
+        if (msg.value != 0) revert EthNotAccepted();
+        if (amount % unit != 0) revert BadValue();
+        uint256 units = amount / unit;
+        if (units == 0 || units > MAX_VALUE) revert BadValue();
+        uint256 before = _balanceOf(asset, address(this));
+        if (before < tokenLiability) revert Insolvent();
+        if (tvlCap != 0 && (amount > tvlCap || before > tvlCap - amount)) revert OverCap();
+        tokenLiability += amount;
+        _queue(cm, units);
+        if (!_transferFrom(asset, msg.sender, address(this), amount)) revert TransferFailed();
+        uint256 afterBal = _balanceOf(asset, address(this));
+        if (afterBal < before || afterBal - before != amount) revert FeeOnTransfer();
+    }
+
+    /// `amount` is circuit units (base units divided by `unit`), which is what the record and the queue hash use.
+    /// The bound is checked here, next to the uint96 store, so a caller cannot truncate a wider value.
+    function _queue(uint256[8] calldata cm, uint256 amount) internal {
+        if (amount == 0 || amount > MAX_VALUE) revert BadValue();
         for (uint256 i = 0; i < 8; i++) {
             if (cm[i] >= P) revert BadValue();
         }
@@ -221,7 +286,7 @@ contract ShadePoolV2 is Governed {
 
     /// Bond a nullifier for forced inclusion. nf must be the uint256 form of four canonical KoalaBear limbs,
     /// the same 16 bytes a spend record stores. Anything wider can never be marked used.
-    function requestExit(uint256 nf) external payable {
+    function requestExit(uint256 nf) external payable nonReentrant {
         if (msg.value != exitBond) revert BadValue();
         if (!_canonicalNullifier(nf)) revert BadNullifier();
         exitRequests.push(ExitRequest({nf: nf, requester: msg.sender, at: uint64(block.timestamp), bond: msg.value}));
@@ -388,7 +453,7 @@ contract ShadePoolV2 is Governed {
         }
         exitHead = h;
         for (uint256 i = 0; i < refundCount; i++) {
-            _pay(refundTo[i], refundAmt[i]);
+            _refundBond(refundTo[i], refundAmt[i]);
         }
     }
 
@@ -408,12 +473,35 @@ contract ShadePoolV2 is Governed {
         d.amount = 0;
     }
 
+    /// Pays this pool's asset. A failed send credits `owed` and leaves the funds here. Token sends have no
+    /// 50k stipend: a normal ERC-20 transfer already costs about that much, and the lock plus the exact-delta
+    /// check are what stop a callback from moving someone else's funds.
     function _pay(address to, uint256 value) internal {
+        if (value == 0) return;
+        if (asset == address(0)) {
+            (bool ok,) = to.call{value: value, gas: PAY_GAS}("");
+            if (!ok) {
+                owed[to] += value;
+                emit Owed(to, value);
+            }
+            return;
+        }
+        _moveToken(to, value, true);
+    }
+
+    /// Exit bonds are native ETH on every pool. Token pools account a failed bond refund in `owedEth`, so it
+    /// cannot be claimed as the shielded token.
+    function _refundBond(address to, uint256 value) internal {
+        if (asset == address(0)) _pay(to, value);
+        else _payEth(to, value);
+    }
+
+    function _payEth(address to, uint256 value) internal {
         if (value == 0) return;
         (bool ok,) = to.call{value: value, gas: PAY_GAS}("");
         if (!ok) {
-            owed[to] += value;
-            emit Owed(to, value);
+            owedEth[to] += value;
+            emit OwedEth(to, value);
         }
     }
 
@@ -421,7 +509,105 @@ contract ShadePoolV2 is Governed {
         uint256 v = owed[msg.sender];
         if (v == 0) revert NothingOwed();
         owed[msg.sender] = 0;
+        if (asset == address(0)) {
+            (bool ok,) = msg.sender.call{value: v}("");
+            if (!ok) revert NothingOwed();
+            return;
+        }
+        _moveToken(msg.sender, v, false);
+    }
+
+    /// Claim a failed exit-bond refund. Native pools keep bond refunds in `owed` and reject this entrypoint.
+    function claimEth() external nonReentrant {
+        if (asset == address(0)) revert WrongAsset();
+        uint256 v = owedEth[msg.sender];
+        if (v == 0) revert NothingOwed();
+        owedEth[msg.sender] = 0;
         (bool ok,) = msg.sender.call{value: v}("");
         if (!ok) revert NothingOwed();
+    }
+
+    /// Moves `value` base units to `to`. A false or reverting call credits `owed` when `creditOnFail` is set
+    /// and the balances did not change. Any other delta reverts the batch, so a fee-on-transfer token cannot
+    /// leave the pool short. Liability drops only after an exact transfer.
+    function _moveToken(address to, uint256 value, bool creditOnFail) internal {
+        if (value > tokenLiability) revert Insolvent();
+        uint256 poolBefore = _balanceOf(asset, address(this));
+        if (poolBefore < tokenLiability) revert Insolvent();
+        uint256 recvBefore = _balanceOf(asset, to);
+        bool ok = _transfer(asset, to, value);
+        uint256 poolAfter = _balanceOf(asset, address(this));
+        uint256 recvAfter = _balanceOf(asset, to);
+        if (!ok) {
+            if (poolAfter != poolBefore || recvAfter != recvBefore) revert FeeOnTransfer();
+            if (!creditOnFail) revert TransferFailed();
+            owed[to] += value;
+            emit Owed(to, value);
+            return;
+        }
+        if (poolBefore < value || poolBefore - value != poolAfter) revert FeeOnTransfer();
+        if (recvAfter < recvBefore || recvAfter - recvBefore != value) revert FeeOnTransfer();
+        tokenLiability -= value;
+    }
+
+    /// True when the call succeeds and the return is empty (non-standard ERC-20) or a canonical `true` bool.
+    /// A false bool, a short return, or a revert is failure. At most 32 bytes of returndata are copied.
+    function _transfer(address token, address to, uint256 amount) internal returns (bool) {
+        bool success;
+        uint256 size;
+        uint256 word;
+        assembly ("memory-safe") {
+            let p := mload(0x40)
+            mstore(p, 0xa9059cbb00000000000000000000000000000000000000000000000000000000)
+            mstore(add(p, 4), to)
+            mstore(add(p, 36), amount)
+            let out := add(p, 96)
+            mstore(0x40, add(out, 32))
+            success := call(gas(), token, 0, p, 68, out, 32)
+            size := returndatasize()
+            word := mload(out)
+        }
+        return _tokenReturnedTrue(success, size, word);
+    }
+
+    function _transferFrom(address token, address from, address to, uint256 amount) internal returns (bool) {
+        bool success;
+        uint256 size;
+        uint256 word;
+        assembly ("memory-safe") {
+            let p := mload(0x40)
+            mstore(p, 0x23b872dd00000000000000000000000000000000000000000000000000000000)
+            mstore(add(p, 4), from)
+            mstore(add(p, 36), to)
+            mstore(add(p, 68), amount)
+            let out := add(p, 128)
+            mstore(0x40, add(out, 32))
+            success := call(gas(), token, 0, p, 100, out, 32)
+            size := returndatasize()
+            word := mload(out)
+        }
+        return _tokenReturnedTrue(success, size, word);
+    }
+
+    function _tokenReturnedTrue(bool success, uint256 size, uint256 word) internal pure returns (bool) {
+        if (!success) return false;
+        if (size == 0) return true;
+        return size >= 32 && word == 1;
+    }
+
+    function _balanceOf(address token, address who) internal view returns (uint256 bal) {
+        bool ok;
+        uint256 size;
+        assembly ("memory-safe") {
+            let p := mload(0x40)
+            mstore(p, 0x70a0823100000000000000000000000000000000000000000000000000000000)
+            mstore(add(p, 4), who)
+            let out := add(p, 64)
+            mstore(0x40, add(out, 32))
+            ok := staticcall(gas(), token, p, 36, out, 32)
+            size := returndatasize()
+            bal := mload(out)
+        }
+        if (!ok || size < 32) revert TransferFailed();
     }
 }
