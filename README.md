@@ -29,8 +29,8 @@ proofs (Rust crates under `provers/`).
 | Pool v2 | ShadePoolV2 `0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8` on 46630; 32-item batches at about 491k gas per withdrawal |
 | $SHADR testnet contracts | Deployed on 46630 (see table below). No token offered, no sale |
 
-The post-quantum contracts, circuits and docs live on the development branch
-`pq/s5-pool-v2` and the branches stacked under it, not yet on `main`.
+The post-quantum contracts, circuits and docs are on `main` (merged in
+pull request #38). Testnet only, unaudited.
 
 ## Layout
 

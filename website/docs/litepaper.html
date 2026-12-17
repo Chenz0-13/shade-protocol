@@ -87,6 +87,11 @@ code{color:var(--lime)}
 .sec pre code{color:#C9CDD2}
 .note{border-left:2px solid var(--lime);padding:.5mm 0 .5mm 3.5mm;margin:3mm 0;color:var(--muted)}
 .sec table td:first-child{white-space:nowrap}
+table.pm-track{break-inside:auto;page-break-inside:auto}
+table.pm-track tr{break-inside:avoid;page-break-inside:avoid}
+table.pm-track thead{display:table-header-group}
+table.pm-track th:first-child,table.pm-track td:first-child{width:18mm;white-space:nowrap}
+table.pm-track th:nth-child(2),table.pm-track td:nth-child(2){width:48mm}
 </style>
 
 <body>
@@ -319,6 +324,20 @@ extDataHash = Poseidon(recipientLo, recipientHi, relayerLo, relayerHi, binder, 0
 </tbody>
 </table>
 <p>Each phase starts only when the previous one is genuinely finished.</p>
+
+<h3>Track: SHADR as private money (long-term direction)</h3>
+<p>Testnet only, unaudited. The long-term direction is to make SHADR itself private money, held as shielded notes and shielded by default. This track builds on the phases above and does not replace them. No dates are promised. Running our own chain is out of scope.</p>
+<table class="pm-track">
+<thead><tr><th>Step</th><th>Milestone</th><th>Meaning and exit criteria</th></tr></thead>
+<tbody>
+<tr><td>PM-1</td><td><strong>Close the remaining pool v2 items (testnet)</strong></td><td>Target: alongside "Next". Raise the exit bond through ShadrTimelock so an hourly pause from a fake exit request costs real value (the pause itself stays). Decide how to handle the junk-deposit delay (up to one day per wave; value refunded). Exit: decisions executed or recorded and documented; pool v2 checks still pass.</td></tr>
+<tr><td>PM-2</td><td><strong>Smooth private transfers of existing assets</strong></td><td>Target: after PM-1. Private send and receive of ETH and USDC on the L2 testnet through the relayer, encrypted memos and automatic note discovery. Pool v2 is ETH-only today, so USDC needs ERC-20 support, alongside ERC-5564 stealth-address withdrawals with ERC-6538 meta-address registration, so funds can enter and leave the pool without linking the withdrawal address. Exit: shield, private send and withdraw work end to end from the app, including a stealth withdrawal.</td></tr>
+<tr><td>PM-3</td><td><strong>SHADR inside the pool, shielded by default</strong></td><td>Target: after PM-2. SHADR becomes a native pool asset on testnet; shield once, then every SHADR send is a private transfer between notes. Exit: SHADR shield, private send, receive and unshield work on testnet; per-asset value conserved.</td></tr>
+<tr><td>PM-4</td><td><strong>Wallet UX and anonymity set</strong></td><td>Target: after PM-3. A wallet as easy as a normal one, relayer fees payable in SHADR, shielded-set size measured on testnet. Exit: a first-time tester can receive and send shielded SHADR without help.</td></tr>
+<tr><td>PM-5</td><td><strong>User-controlled disclosure</strong></td><td>Target: alongside PM-3 and PM-4. Viewing keys, scoped disclosure bundles, optional association set or proof of innocence (off by default), legal review. Exit: scoped disclosure works for SHADR notes on testnet; legal review done.</td></tr>
+<tr><td>PM-6</td><td><strong>Post-quantum readiness, independent audit, guarded rollout</strong></td><td>Target: after PM-3 to PM-5. Carry pool v2's post-quantum design over to SHADR transfers; paid independent audit before any mainnet funds; guarded beta with caps only after the audit. Not promised.</td></tr>
+</tbody>
+</table>
 </section>
 
 <section class="sec"><div class="sechead"><div class="eyebrow"><span class="rule"></span>12 // RISKS</div><h2>Risks &amp; <em>disclaimers.</em></h2></div>
