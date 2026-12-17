@@ -294,8 +294,16 @@
   .rail h3::before{display:none}
   .rail p{margin:0;font-size:14.5px}
   .rail-note{margin:34px 0 0;font-size:14px;color:var(--dim)}
+  .track-head{
+    margin:clamp(64px,8vw,96px) 0 14px;max-width:16em;
+    font:600 clamp(1.7rem,3.2vw,2.35rem)/1.05 var(--display);
+    text-transform:uppercase;letter-spacing:.02em;color:var(--head);
+  }
+  .track-head em{display:block;margin-top:8px;font:500 12px/1.4 var(--sans);letter-spacing:.18em;text-transform:uppercase}
+  .rail.track{grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 28px;margin-top:clamp(28px,3.5vw,40px)}
   @media (max-width:999px){
     .rail{grid-template-columns:minmax(0,1fr)}
+    .rail.track{grid-template-columns:minmax(0,1fr);gap:0}
     .rail li{border-top:0;border-left:1px solid var(--line-hi);padding:0 0 34px 28px}
     .rail li.now{border-left-color:var(--lime)}
     .rail li::before{top:4px;left:-5px}
@@ -619,6 +627,17 @@
         <li><span class="q">Phase 2</span><h3>Ceremony (Groth16 pools on Solana/NEAR only)</h3><p>Multi-party trusted setup for the Groth16 pools that stay on Solana and NEAR. Not started. Today's Groth16 keys are a single-party development setup. The EVM pool v2 path is a hash-only STARK and needs no trusted setup.</p></li>
         <li><span class="q">Phase 3</span><h3>Independent audit</h3><p>Not started. The code is not audited today.</p></li>
         <li><span class="q">Phase 4</span><h3>Guarded beta</h3><p>Only after the audit (and, for the Groth16 pools on Solana/NEAR, the ceremony), and only with caps. This is not a launch on a production network.</p></li>
+      </ol>
+
+      <h3 class="track-head">Track: SHADR as private money <em>(long-term direction)</em></h3>
+      <p class="deck">Testnet only, unaudited. The long-term direction is to make SHADR itself private money, held as shielded notes and shielded by default. This track builds on the phases above and does not replace them. No dates are promised. Running our own chain is out of scope.</p>
+      <ol class="sec-body rail track">
+        <li><span class="q">PM-1</span><h3>Close the remaining pool v2 items</h3><p>Target: alongside Phase 1. Raise the exit bond through the timelock so an hourly pause from a fake exit request costs real value (the pause itself stays). Decide how to handle the junk-deposit delay (up to one day per wave). Swap in the Stylus verifier once activations reopen.</p></li>
+        <li><span class="q">PM-2</span><h3>Smooth private transfers of existing assets</h3><p>Target: after PM-1. Private send and receive of ETH and USDC on the L2 testnet through the relayer, with no gas wallet, encrypted memos and automatic note discovery. Pool v2 is ETH-only today, so USDC needs ERC-20 support. ERC-5564 stealth-address withdrawals, registered under ERC-6538, move funds in and out without linking the withdrawal address.</p></li>
+        <li><span class="q">PM-3</span><h3>SHADR inside the pool, shielded by default</h3><p>Target: after PM-2. SHADR becomes a native pool asset on testnet. Shield once, then every SHADR send is a private transfer between notes. WorkBond, CoverLedger and FeeRouter keep using public SHADR.</p></li>
+        <li><span class="q">PM-4</span><h3>Wallet UX and anonymity set</h3><p>Target: after PM-3. A wallet as easy as a normal one: one shielded address, balances that update by themselves, relayer fees payable in SHADR. Measure the shielded set on testnet and publish the figures.</p></li>
+        <li><span class="q">PM-5</span><h3>User-controlled disclosure</h3><p>Target: alongside PM-3 and PM-4. Viewing keys and scoped disclosure bundles, plus an optional association set or proof of innocence, off by default. Legal review before any mainnet plan.</p></li>
+        <li><span class="q">PM-6</span><h3>Post-quantum readiness, independent audit, guarded rollout</h3><p>Target: after PM-3 to PM-5. Carry pool v2's post-quantum design over to SHADR transfers. A paid independent audit before any mainnet funds. A guarded beta with caps only after the audit. Not promised.</p></li>
       </ol>
       <p class="rail-note">No dates are promised. Roadmap items describe intentions, not commitments.</p>
     </div>

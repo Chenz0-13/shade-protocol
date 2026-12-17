@@ -124,6 +124,51 @@ No dates are promised, except the queued timelock hand-off, which is on-chain.
 4. **Independent audit.** Not started. The code is not audited today.
 5. **Guarded beta with caps.** Only after the audit (and, for the Groth16 pools on Solana/NEAR, the ceremony).
 
+### Track: SHADR as private money (long-term direction)
+
+> Testnet only, unaudited. No token is offered and there is no token sale.
+
+The long-term direction is to make SHADR itself private money: held as shielded notes and shielded by default, so a SHADR payment hides the sender, the recipient and the amount. This track builds on the shielded-note system above. It does not replace the phases above, and it adds no dates. Each step starts only when its listed dependency is finished. Running our own chain is out of scope.
+
+**PM-1. Close the remaining pool v2 items (testnet).** Target: alongside "Next".
+- Raise the pool v2 exit bond with a ShadrTimelock proposal (14-day delay), so a fake exit request that pauses batches for an hour costs real value. Raising the bond makes the pause expensive; it does not remove the pause.
+- Decide how to handle the junk-deposit delay: after a refund, the same sender can queue junk again, and each wave can delay later deposits by up to one day. The deposited value is refunded; the cost is gas. Options include a shorter TTL, a per-address queue limit, or accepting the delay on testnet and documenting it.
+- Swap in the Rust/Stylus verifier once Stylus activations reopen (already in "Next").
+- *Exit criteria:* exit-bond decision executed or recorded; junk-deposit decision recorded and documented in `docs/pq-pool-v2-contracts.md`; pool v2 tests, Slither, Aderyn and Medusa still pass.
+
+**PM-2. Smooth private transfers of existing assets on an L2 testnet.** Target: after PM-1.
+- Private send and receive of ETH and USDC on the L2 testnet, submitted through the relayer so users need no gas wallet.
+- Encrypted memos and note discovery that work without the user scanning by hand; note format v3 (hybrid X-Wing) delivery for every recipient that supports it.
+- Pool v2 holds native ETH only today (the v1 `ShadePool` has `depositToken` for ERC-20s), so USDC needs ERC-20 support in pool v2 or a v1 ERC-20 pool path.
+- ERC-5564 stealth-address withdrawals, with stealth meta-addresses registered under ERC-6538, so ETH and USDC can move into and out of the pool without linking the on-chain withdrawal address to a known wallet. This sits alongside the ERC-20 support above. It does not replace the shielded note.
+- *Exit criteria:* a testnet user can shield, privately send and withdraw ETH and USDC from the app end to end, paying the relayer fee from the note; receive works from a shielded address alone; no manual scanning step; a withdrawal can land on an ERC-5564 stealth address resolved through ERC-6538.
+
+**PM-3. SHADR inside the pool, shielded by default.** Target: after PM-2.
+- SHADR becomes a native asset of the shielded pool on testnet. A user shields SHADR once; after that, every SHADR send is a private transfer between notes.
+- Private send and receive for SHADR, with encrypted memos so the recipient learns the amount and a note to claim it.
+- Pool accounting keeps each asset separate, so SHADR notes cannot be spent as another asset or withdrawn for more than was shielded.
+- The $SHADR contracts that need public balances (WorkBond, CoverLedger, FeeRouter) keep working with public SHADR. Users can unshield when they need it.
+- *Exit criteria:* SHADR shield, private send, private receive and unshield work end to end on testnet; invariant tests show SHADR value is conserved per asset; double-spend is rejected.
+
+**PM-4. Wallet UX and anonymity set.** Target: after PM-3, can start alongside it.
+- A wallet flow as easy as a normal wallet: one shielded address to share, a balance that updates by itself, send by address, and fees paid through the relayer, with no separate gas wallet.
+- Relayer fees payable in SHADR, so a user holding only shielded SHADR can still send.
+- Grow the shielded set on testnet and measure it (number of shielded notes, deposits and transfers over time). Larger sets give stronger privacy; the measurement is published as a testnet figure, not a promise.
+- Any incentive for shielding is a design question for later and would need legal review. Nothing here describes rewards.
+- *Exit criteria:* a first-time tester can receive and send shielded SHADR without help; wallet scan time measured on a phone-class device; testnet anonymity-set figures published.
+
+**PM-5. User-controlled disclosure.** Target: alongside PM-3 and PM-4.
+- Viewing keys and scoped disclosure bundles (already described in the compliance docs): a user can choose to show an auditor or counterparty a time range, an asset or specific notes, without giving up the ability to keep the rest private.
+- Optional association set / proof of innocence: a user can prove a note came from deposits in a chosen set, without revealing which one. Off by default.
+- Legal review of the design before any mainnet plan.
+- *Exit criteria:* scoped disclosure works on testnet for SHADR notes; the association-set design is written down and, if built, tested on testnet; legal review done.
+
+**PM-6. Post-quantum readiness, independent audit, guarded rollout.** Target: after PM-3 to PM-5.
+- Carry pool v2's post-quantum design over to SHADR transfers: hash-only commitments, note format v3 hybrid X-Wing delivery, STARK batch proofs, and governance through the PQ guard and timelock.
+- A paid independent audit of the SHADR shielded path, pool v2 and the wallet, before any mainnet funds. Tool reviews and AI reviews are not this audit.
+- A guarded beta with caps, only after the audit and only after the existing Guarded beta conditions are met. Not promised.
+- *Exit criteria:* PQ properties of pool v2 hold for SHADR notes and are documented; audit report received and findings fixed or accepted in writing; guarded beta only if all earlier exits are met.
+
 ## More
 
 HTML notes live under `docs/`. Source: <https://github.com/Chenz0-13/shade-protocol>
