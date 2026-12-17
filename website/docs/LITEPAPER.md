@@ -139,7 +139,7 @@ The long-term direction is to make SHADR itself private money: held as shielded 
 **PM-2. Smooth private transfers of existing assets on an L2 testnet.** Target: after PM-1.
 - Private send and receive of ETH and USDC on the L2 testnet, submitted through the relayer so users need no gas wallet.
 - Encrypted memos and note discovery that work without the user scanning by hand; note format v3 (hybrid X-Wing) delivery for every recipient that supports it.
-- Pool v2 holds native ETH only today (the v1 `ShadePool` has `depositToken` for ERC-20s), so USDC needs ERC-20 support in pool v2 or a v1 ERC-20 pool path.
+- Pool v2 custodies one asset per deployment. Native ETH is `address(0)`. Testnet USDC and SHADR are separate pools, each with its own `unit` and caps. The live Robinhood pool is still the ETH deployment; a token pool is a new deploy. The app and relayer are not wired to those pools yet.
 - ERC-5564 stealth-address withdrawals, with stealth meta-addresses registered under ERC-6538, so ETH and USDC can move into and out of the pool without linking the on-chain withdrawal address to a known wallet. This sits alongside the ERC-20 support above. It does not replace the shielded note.
 - *Exit criteria:* a testnet user can shield, privately send and withdraw ETH and USDC from the app end to end, paying the relayer fee from the note; receive works from a shielded address alone; no manual scanning step; a withdrawal can land on an ERC-5564 stealth address resolved through ERC-6538.
 
