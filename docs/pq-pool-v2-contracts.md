@@ -20,7 +20,42 @@ binds to exactly this AIR. Runtime size 18,850 bytes.
 
 ## ShadePoolV2
 
-- Native ETH, unit = 1 gwei per circuit unit (values < 2^28 units).
+Testnet only, unaudited.
+
+Asset scope is the deployment. The constructor takes `asset`: `address(0)` custodies native ETH, and any other
+address is the only ERC-20 that pool custodies. Testnet USDC and SHADR are two pools, not two limbs in one
+proof. This is the shape that was chosen over a unified `assetId` inside the STARK:
+
+- The withdrawal record chain already commits `keccak(chainid, pool, recipient, relayer, fee)`. A proof that
+  pays one pool cannot verify against another pool, so it cannot withdraw that pool's asset. Deposit records
+  use a zero ext and do not pay; they only open a queue entry that pool already funded in its own asset.
+  Putting `assetId` into the commitment would rebuild the AIR, the 25 public inputs, the Solidity verifier and
+  every fixture. An under-constrained asset limb would be a cross-asset theft bug. Binding the asset to the
+  pool address does not add a witness.
+- A withdrawal reveals the token, because the contract pays a specific asset. The anonymity set of a USDC
+  withdrawal is the USDC deposits. Mixing ETH and USDC in one tree does not enlarge it, and it couples roots:
+  a USDC deposit would change the root an ETH spend must use. Separate pools keep each asset's set and its
+  root updates apart.
+- Proof size and verifier gas stay the ones measured below. The extra cost of an ERC-20 is the token transfer
+  and the exact balance-delta checks, not a larger STARK.
+
+The December 2026 testnet addresses below are the native-ETH pool from the previous bytecode. A USDC or SHADR
+pool is a new `ShadePoolV2` with that token, its own `unit`, and its own caps. The deploy script's ETH path
+passes `address(0)`.
+
+- `unit` scales a circuit amount (below 2^28) into the asset's base units. ETH keeps `unit = 1 gwei`. A
+  6-decimal token and an 18-decimal token get their own unit, so a 1,000 USDC cap and a SHADR cap are not the
+  same integer. Epoch and TVL caps are in those base units. The exit bond stays native ETH on every pool,
+  including a token pool, and is not part of token liability.
+- Token pulls and payouts accept a missing return or a `true` bool, reject a `false` bool, a short return, or
+  a revert, and require the pool balance to move by exactly the declared amount and the recipient balance to
+  rise by that amount. A fee-on-transfer token reverts the batch. `tokenLiability` counts queued deposits,
+  notes still in the tree, and claimable token payouts. If the token balance drops below that, token deposits
+  and payouts freeze instead of paying one note with another's tokens. A failed payout is claimable with
+  `claim()`. A failed exit-bond refund on a token pool is claimable with `claimEth()` and cannot be claimed
+  as the shielded token.
+- Native ETH, unit = 1 gwei per circuit unit (values < 2^28 units). `deposit` is the ETH entrypoint.
+  `depositToken` is the ERC-20 entrypoint. Each reverts on the other kind of pool.
 - deposit(cm[8]) queues keccak(cm, amount) with the depositor and the time. Batches insert non-padding deposits
   in queue order. The circuit sets the inserted commitment to Poseidon2(TAG_CM, value, rho, own). deposit()
   publishes the commitment and not the opening, so a commitment nobody can open can never be proved. The owner
@@ -57,11 +92,20 @@ binds to exactly this AIR. Runtime size 18,850 bytes.
   forfeited if the request expires. Rejecting impossible nullifiers and keeping a non-zero bond does not remove
   that delay. Governance can raise the bond; it cannot set it back to zero.
 
-Forge: 8 verifier tests, 1 Poseidon2 vector test, 22 pool tests (end to end with real proofs, solo batch, double
-spend stopped only by the nullifier set, replay, deposit queue, recipient/fee binding, shape checks, value checks,
-timelock-only verifier swap, caps, epoch cap, claimable payouts, escape hatch, chain matches the circuit,
-owner-cancel and TTL refund of a junk deposit, a deposit older than the TTL still inserts when the proof opens
-it, queue cap, exit-bond floor, impossible nullifiers rejected, posted bond is what a fulfilled exit refunds).
+Forge: 8 verifier tests, 1 Poseidon2 vector test, 22 native-ETH pool tests (end to end with real proofs, solo
+batch, double spend stopped only by the nullifier set, replay, deposit queue, recipient/fee binding, shape
+checks, value checks, timelock-only verifier swap, caps, epoch cap, claimable payouts, escape hatch, chain
+matches the circuit, owner-cancel and TTL refund of a junk deposit, a deposit older than the TTL still inserts
+when the proof opens it, queue cap, exit-bond floor, impossible nullifiers rejected, posted bond is what a
+fulfilled exit refunds, token entrypoints rejected). 10 ERC-20 proof tests reuse those fixtures at the same
+pool address with a 6-decimal token: deposit and withdraw pay the token, a withdrawal proof funded on a second
+pool cannot drain it, a deposit proof inserts on a second pool only after that pool was paid in its own asset,
+solo batch, owner cancel, TTL refund, epoch and TVL caps in token units, claimable failed payout, fee-on-transfer
+withdraw reverts, and the exit bond stays ETH (`claimEth` when the refund call fails). 11 adversarial tests
+cover fee-on-transfer deposits, missing and trailing and short returns, a false return that does and does not
+move tokens, reentrancy into `depositToken` and `requestExit`, independent 6-decimal and 18-decimal caps, queue
+cap, TTL prefix refund, exit-bond floor, donations versus liability, a rebase that freezes payouts, and native
+ETH rejecting `depositToken`.
 
 ## Testnet run (Robinhood testnet, chain 46630, 2026-12-15, gas price 0.01 gwei)
 

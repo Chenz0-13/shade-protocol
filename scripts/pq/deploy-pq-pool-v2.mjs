@@ -68,7 +68,8 @@ if (mode === "deploy") {
   const hs = await step("hasher", () => send("hasher", { data: ha.bytecode.object + coder.encode(["address"], [p2.address]).slice(2) }));
   const empty = readFileSync(FX + "/pool2/empty_root.txt", "utf8").trim();
   const pa = art("ShadePoolV2.sol", "ShadePoolV2");
-  const pool = await step("pool", () => send("pool", { data: pa.bytecode.object + coder.encode(["address", "address", "uint256", "uint256"], [TIMELOCK, hs.address, UNIT, empty]).slice(2) }));
+  // address(0) keeps this deployment native ETH. A USDC or SHADR pool is a second ShadePoolV2 with that token.
+  const pool = await step("pool", () => send("pool", { data: pa.bytecode.object + coder.encode(["address", "address", "uint256", "uint256", "address"], [TIMELOCK, hs.address, UNIT, empty, ethers.ZeroAddress]).slice(2) }));
   const P = new ethers.Contract(pool.address, pa.abi, wallet);
   await step("setVerifier", async () => send("setVerifier", { to: pool.address, data: P.interface.encodeFunctionData("setVerifier", [ver.address]) }));
   // conservative testnet caps: batch 32, 0.001 ETH per epoch, 0.001 ETH TVL, exit bond 0.00001 ETH

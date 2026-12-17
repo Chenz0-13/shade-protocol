@@ -20,6 +20,15 @@ For each item j (a power-of-two number of items, one 1024-row block each, width 
 Public values (25): old_root[8], new_root[8], leaf_start, chain_final[8].
 Hash: Poseidon2 width 16 over KoalaBear with the standard Plonky3 constants. C(a, b) = P(a || b)[0..8].
 
+## Asset scope
+
+The AIR does not carry an asset id. Each ShadePoolV2 deployment custodies one asset (`address(0)` for native
+ETH, otherwise that ERC-20). Withdrawal `ext` is `keccak(chainid, pool, recipient, relayer, fee)`, so the
+public record chain binds the proof to one pool and therefore to one asset. Deposit records use a zero ext and
+never pay; inserting one still requires a queued deposit that this pool funded in its own asset. A second pool
+with the same hasher and verifier cannot redeem the first pool's withdrawal proof. The circuit, the 25 public
+inputs and PoolRecordHasher are unchanged. Testnet only, unaudited.
+
 ## Contract obligations (implemented in ShadePoolV2, milestone 3)
 
 - recompute chain_final from calldata records (3 Poseidon2 permutations per record, PoolRecordHasher);

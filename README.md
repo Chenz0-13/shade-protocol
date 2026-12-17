@@ -26,7 +26,7 @@ proofs (Rust crates under `provers/`).
 | Relayer | <https://relayer.shaderprotocol.xyz> (Cloudflare named tunnel); Neon Postgres job log and note index; accepting 46630 and 99801 |
 | Note format v3 | Hybrid X-Wing (ML-KEM-768 + X25519) note delivery; default on testnet for recipients with a v2 address |
 | ShaderPQGuard | `0x592a2a2f2C868eccf7A3641E30A018Ee3e130348` on 46630; timelock hand-off queued, executable from 29 Dec 2026 |
-| Pool v2 | ShadePoolV2 `0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8` on 46630; 32-item batches at about 491k gas per withdrawal |
+| Pool v2 | ShadePoolV2 `0x4467b74051CBbD1B721D6c9031f72f54E0705Ba8` on 46630 is the native-ETH deployment. ERC-20 assets (testnet USDC, SHADR) are further pools, one token each. 32-item batches at about 491k gas per withdrawal. Testnet only, unaudited. |
 | $SHADR testnet contracts | Deployed on 46630 (see table below). No token offered, no sale |
 
 The post-quantum contracts, circuits and docs are on `main` (merged in

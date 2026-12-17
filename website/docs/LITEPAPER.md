@@ -47,7 +47,7 @@ Agreed plan: hash-only commitments, hybrid ML-KEM note encryption, and a verifie
 | Rust/Stylus pool v2 verifier (about 202k gas per withdrawal at 32 items, local Nitro node) | Planned: swap in through the timelock once Stylus activations reopen |
 | Solana and NEAR proofs | Stay on Groth16 for now, labelled as not post-quantum |
 
-Pool v2 uses hash-only commitments and batched Plonky3 STARK proofs, up to 32 items per batch, with about 105 bits of estimated security and per-pool caps set by the timelock. A 32-item withdrawal batch cost about 491k gas per withdrawal on testnet, down from about 10.5M in the first run. Without recursion, the builder of a batch proof sees the spends in that batch; a user can submit a solo batch of one instead.
+Pool v2 uses hash-only commitments and batched Plonky3 STARK proofs, up to 32 items per batch, with about 105 bits of estimated security and per-pool caps set by the timelock. Each deployment custodies one asset, native ETH or one ERC-20 such as testnet USDC or SHADR. Testnet only, unaudited. A 32-item withdrawal batch cost about 491k gas per withdrawal on testnet, down from about 10.5M in the first run. Without recursion, the builder of a batch proof sees the spends in that batch; a user can submit a solo batch of one instead.
 
 The SLH-DSA verifier is adapted from Mortise (MIT licence), with attribution kept.
 

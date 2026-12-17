@@ -169,7 +169,18 @@ The earlier setting (blowup 64, 28 queries, 20 bits) gave about 104 bits. Proofs
 
 Optimisations included a raw-bytecode Poseidon2 permutation, a Yul record chain, verifier hot-path rewrites and a 64-coefficient final FRI polynomial. With Stylus, calldata (about 1.3M) and the record chain (about 3.1M for 32 records) dominate.
 
-### 7.6 Stylus path (planned)
+### 7.6 One pool per asset
+
+Testnet only, unaudited. A ShadePoolV2 deployment custodies one asset. `address(0)` is native ETH. Any other
+address is the only ERC-20 that pool holds, so testnet USDC and SHADR are separate pools. The STARK circuit is
+unchanged. A withdrawal proof commits the pool address inside `keccak(chainid, pool, recipient, relayer, fee)`,
+so a proof that pays the USDC pool cannot pay the ETH pool. Deposit records do not pay; they only open a queue
+entry that pool already funded in its own asset. Caps are in that asset's base units. `unit` turns a circuit
+amount below 2^28 into those units, which is how a 6-decimal token and an 18-decimal token stay apart. The
+exit bond stays native ETH on every pool. Token transfers must move the exact declared amount. A shortfall
+against the pool's accounted liability freezes token flows instead of paying one note with another's tokens.
+
+### 7.7 Stylus path (planned)
 
 `provers/pq-pool-stylus` is a no_std Rust port of the reference verifier with the same `verifyBatch(bytes,uint256[25])` interface and proof encoding. Stylus activations are paused chain-wide (ArbWasm activation gas set to 2^64−1), and activation still reverted on Robinhood testnet on 15 Dec 2026. Planned once activations reopen: deploy and activate the Stylus verifier, test it against the fixtures and testnet proofs, then queue the verifier swap on the timelock and wait 14 days. The pool does not change.
 
