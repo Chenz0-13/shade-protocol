@@ -1,3 +1,7 @@
+/**
+ * Experimental R&D. Not part of the core audit target. There is no on-chain allowance verifier yet.
+ * See docs/architecture-tiers.md.
+ */
 import { DOMAIN, TREE_DEPTH } from "../constants.js";
 import { assertValue } from "../crypto/field.js";
 import { assetChainTag, deriveOutputRho, noteNullifier, ownerAddress } from "../crypto/note.js";

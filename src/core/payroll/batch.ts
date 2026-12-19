@@ -8,6 +8,8 @@ export interface PayrollLine {
 }
 
 /**
+ * Experimental R&D. Not part of the core audit target. See docs/architecture-tiers.md.
+ *
  * Builds one stealth note per payee. The same helper is used on every chain.
  * `chainHome` is mixed into the commitment, so a Solana payroll does not open on an EVM pool.
  */

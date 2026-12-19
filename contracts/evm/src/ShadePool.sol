@@ -5,6 +5,8 @@ import {Groth16Verifier} from "./Verifier.sol";
 import {PoseidonT3} from "./PoseidonT3.sol";
 import {PoseidonT7} from "./PoseidonT7.sol";
 
+/// @notice LEGACY / DEPRECATED. Single-party Groth16 devnet pool. Not the core audit target.
+/// See LEGACY.md and docs/architecture-tiers.md. Testnet only, unaudited.
 /// @notice Devnet shielded pool. Deposits are public native coins; spends are Groth16.
 /// The verifier key is the repository's single-party development setup.
 /// Tree depth 20 uses an incremental frontier, not a stored leaf array.
