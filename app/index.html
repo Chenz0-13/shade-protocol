@@ -3,86 +3,281 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#050807">
+<meta name="theme-color" content="#07080a">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Shader Protocol testnet app. Shield, privately send, and withdraw play money. Not audited. No mainnet. No token.">
+<meta name="description" content="Shader Protocol testnet app. Shielded pools for financial privacy, with user-controlled disclosure. Testnet only, unaudited. No token is offered. No mainnet.">
 <title>Shader Protocol testnet app</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cpath d='M20 1 L39 35 H1 Z' fill='%233DFFA8'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23E6FF7A'/%3E%3Cstop offset='1' stop-color='%237FA61A'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M20 1 L39 35 H1 Z' fill='url(%23g)'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./src/styles.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<p class="banner">Testnet only, unaudited</p>
-<header class="top">
-  <a class="brand" href="../index.html">
-    <svg width="22" height="20" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 1 L39 35 H1 Z" fill="#3DFFA8"/></svg>
-    <span>Shader Protocol</span>
-  </a>
-  <nav class="tabs" role="tablist" aria-label="Actions">
-    <button class="tab bolt-source" id="tab-home" type="button" role="tab" aria-selected="false">Home</button>
-    <button class="tab bolt-source" id="tab-shield" type="button" role="tab" aria-selected="true" aria-controls="panel-shield">Shield</button>
-    <button class="tab bolt-source" id="tab-send" type="button" role="tab" aria-selected="false" aria-controls="panel-send">Send</button>
-    <button class="tab bolt-source" id="tab-withdraw" type="button" role="tab" aria-selected="false" aria-controls="panel-withdraw">Withdraw</button>
-    <button class="tab bolt-source" id="tab-notes" type="button" role="tab" aria-selected="false" aria-controls="panel-notes">Vault</button>
+<p class="banner">Testnet only, unaudited.</p>
+<header class="mast">
+  <nav id="v-rail" aria-label="Shader Protocol">
+    <a class="medallion" href="../" aria-label="Shader Protocol home">
+      <img class="wizard-mark" src="../assets/wizard.png" alt="" width="36" height="36">
+    </a>
+    <div class="aisle" role="tablist" aria-label="App views">
+      <button class="rail-link tab" id="tab-home" type="button" role="tab" aria-selected="true" aria-controls="view-pools" aria-label="Pools">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M12 1 1 7v1.5h22V7zM3 10h3v8H3zm5 0h3v8H8zm5 0h3v8h-3zm5 0h3v8h-3zM2 19.5h20V22H2z"/></svg>
+        <span class="rail-hint">Pools</span>
+      </button>
+      <button class="rail-link tab" id="tab-shield" type="button" role="tab" aria-selected="false" aria-controls="panel-shield" aria-label="Deposit">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+        <span class="rail-hint">Deposit</span>
+      </button>
+      <button class="rail-link tab" id="tab-send" type="button" role="tab" aria-selected="false" aria-controls="panel-send" aria-label="Private send">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12h12m0 0-4-4m4 4-4 4M20 5v14"/></svg>
+        <span class="rail-hint">Send</span>
+      </button>
+      <button class="rail-link tab" id="tab-withdraw" type="button" role="tab" aria-selected="false" aria-controls="panel-withdraw" aria-label="Withdraw">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 21V9m0 0 4 4m-4-4-4 4M5 5h14"/></svg>
+        <span class="rail-hint">Withdraw</span>
+      </button>
+      <button class="rail-link tab" id="tab-notes" type="button" role="tab" aria-selected="false" aria-controls="panel-notes" aria-label="Notes">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+        <span class="rail-hint">Notes</span>
+      </button>
+      <button class="rail-link tab" id="tab-keys" type="button" role="tab" aria-selected="false" aria-controls="panel-keys" aria-label="Viewing keys">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="12" r="3.2"/><path d="M11 12h9m-3 0v3m-3-3v2"/></svg>
+        <span class="rail-hint">Keys</span>
+      </button>
+      <button class="rail-link tab" id="tab-relayer" type="button" role="tab" aria-selected="false" aria-controls="panel-relayer" aria-label="Relayer">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg>
+        <span class="rail-hint">Relayer</span>
+      </button>
+    </div>
+    <a class="chain-seal" href="../docs/index.html" aria-label="Shader documentation">
+      <svg width="16" height="16" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 1 L39 35 H1 Z" fill="#C6F432"/></svg>
+      <span class="rail-hint">Docs</span>
+    </a>
   </nav>
-  <div class="top-tools">
-    <button class="pill bolt-source" id="chain-pill" type="button">Chain</button>
-    <button class="pill bolt-source" id="connect-evm" type="button">Connect</button>
-    <span class="pill quiet" id="wallet-pill">No wallet</span>
-    <span class="testnet-pill">Testnet</span>
+  <div class="topbar">
+    <a href="../" class="identity">
+      <img class="wizard-mark" src="../assets/wizard.png" alt="" width="30" height="30">
+      Shader
+    </a>
+    <div class="guides">
+      <a href="../docs/index.html">Docs</a>
+      <a href="../#contracts">Contracts</a>
+    </div>
+    <div class="tools">
+      <button class="pill" id="chain-pill" type="button">Chain</button>
+      <span class="net-top" id="relayer-pill">Relayer idle</span>
+      <span class="pill quiet" id="wallet-pill">No wallet</span>
+      <button class="action primary" id="connect-evm" type="button">Connect wallet</button>
+      <span class="testnet-pill">Testnet</span>
+    </div>
   </div>
+  <nav id="app-views" aria-label="Shader app">
+    <button type="button" data-view="home">Pools</button>
+    <button type="button" data-view="shield">Deposit</button>
+    <button type="button" data-view="notes">Notes</button>
+    <button type="button" data-view="keys">Keys</button>
+    <button type="button" data-view="relayer">Relayer</button>
+  </nav>
 </header>
 <main id="main">
-  <section class="card wizard" id="wizard">
-    <h2>Shader Wizard</h2>
-    <div class="wizard-frame">
-      <img src="../../website/assets/wizard.png" alt="The Shader wizard, pointing forward" width="706" height="1016">
-      <span class="wizard-tip" aria-hidden="true"></span>
-    </div>
-    <p id="proof-caption">Proof engine idle</p>
-    <div id="progress" class="progress" hidden>
-      <p id="progress-label">Working</p>
-      <div class="track" aria-hidden="true"><span id="progress-bar"></span></div>
-      <p id="progress-detail"></p>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>Network Pulse</h2>
-    <p id="pulse-height" class="figure">—</p>
-    <p id="pulse-meta" class="hint">Last block — · Gas —</p>
-    <svg id="pulse-chart" viewBox="0 0 240 64" aria-hidden="true"><polyline fill="none" stroke="#3DFFA8" stroke-width="2"></polyline></svg>
-  </section>
-
-  <section class="card pool-card">
-    <h2>Pool Stats</h2>
-    <div class="ring-wrap">
-      <svg viewBox="0 0 140 140" aria-hidden="true">
-        <circle cx="70" cy="70" r="52" class="ring-track"></circle>
-        <circle id="pool-ring" cx="70" cy="70" r="52" class="ring-value"></circle>
-      </svg>
+  <section id="view-pools" class="room" aria-labelledby="pools-title">
+    <div class="page-title">
       <div>
-        <p class="kicker">Anonymity set</p>
-        <p id="pool-notes" class="figure">—</p>
+        <p class="kicker">Shielded Pools</p>
+        <h1 id="pools-title">Pools</h1>
+      </div>
+      <div class="network">
+        <span id="network-status">Checking</span>
+        <button class="tool" id="refresh-data" type="button" aria-label="Refresh data">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M4.3 9a8 8 0 0 1 15-1L20 10M4 14l.7 2a8 8 0 0 0 15-1"/></svg>
+        </button>
       </div>
     </div>
-    <p class="hint">Notes in the pool. TVL <span id="pool-tvl">—</span></p>
-    <p id="pool-status" class="status">Choose a chain.</p>
+    <p class="intro">Financial privacy for testnet notes. Deposit into a shielded pool, then use user-controlled disclosure when you choose to share a viewing key. Play money only.</p>
+    <div class="features">
+      <article class="hero-asset" aria-labelledby="focus-name">
+        <div class="focus-copy">
+          <div class="kind">
+            <span id="focus-type">Shielded pool</span>
+            <span id="focus-venue">Testnet</span>
+          </div>
+          <div class="focus-name">
+            <div id="focus-symbols" class="ticker-medallion" aria-hidden="true">ETH</div>
+            <h2 id="focus-name">ETH</h2>
+          </div>
+          <p id="focus-desc">Native testnet coins enter this pool as private notes. Amounts stay off the public record until you withdraw.</p>
+          <dl id="focus-stats">
+            <div><dt>Notes in pool</dt><dd id="focus-notes">n/a</dd></div>
+            <div><dt>Pool TVL</dt><dd id="focus-tvl">n/a</dd></div>
+            <div><dt>Status</dt><dd id="focus-status">Reading</dd></div>
+          </dl>
+          <div class="entry">
+            <button class="action primary" id="open-pool" type="button">Open deposit</button>
+            <button class="action line" id="help" type="button">What is shielding?</button>
+          </div>
+        </div>
+        <figure class="arch" aria-hidden="true">
+          <img class="wizard-hero wizard-mark" src="../assets/wizard.png" alt="" width="280" height="400">
+        </figure>
+      </article>
+      <div id="quick-picks" class="quick-picks" role="group" aria-label="Featured shielded pools"></div>
+    </div>
+    <section class="pool-ledger" aria-label="Shielded pools">
+      <div class="ledger-bar">
+        <h2>Pool list</h2>
+        <label class="ledger-search">
+          <span class="sr-only">Search pools</span>
+          <input id="pool-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search ticker or chain">
+        </label>
+      </div>
+      <div id="pool-grid" class="pool-grid"></div>
+    </section>
+    <section class="card pulse-card">
+      <h2>Network Pulse</h2>
+      <p id="pulse-height" class="figure">n/a</p>
+      <p id="pulse-meta" class="hint">Last block n/a. Gas n/a</p>
+      <svg id="pulse-chart" viewBox="0 0 240 64" aria-hidden="true"><polyline fill="none" stroke="#C6F432" stroke-width="2"></polyline></svg>
+    </section>
   </section>
 
-  <section class="card balance-card">
-    <div class="balance-head">
+  <section id="view-console" class="room" hidden>
+    <div class="page-title">
       <div>
-        <h2>Shielded Balance</h2>
-        <p id="balance" class="figure">Unlock notes to see it.</p>
+        <p class="kicker">Pool console</p>
+        <h1 id="console-title">Deposit</h1>
       </div>
-      <button class="icon bolt-source" id="help" type="button" aria-label="What is shielding?">?</button>
+      <div class="network">
+        <span id="console-ticker" class="ticker-chip">ETH</span>
+      </div>
     </div>
-    <div class="acts">
-      <button class="act bolt-source" id="act-shield" type="button">Shield</button>
-      <button class="act bolt-source" id="act-send" type="button">Private Send</button>
-      <button class="act bolt-source" id="act-withdraw" type="button">Withdraw</button>
+    <div class="workspace">
+      <section class="card pool-card">
+        <h2>Pool Stats</h2>
+        <div class="ring-wrap">
+          <svg viewBox="0 0 140 140" aria-hidden="true">
+            <circle cx="70" cy="70" r="52" class="ring-track"></circle>
+            <circle id="pool-ring" cx="70" cy="70" r="52" class="ring-value"></circle>
+          </svg>
+          <div>
+            <p class="kicker">Anonymity set</p>
+            <p id="pool-notes" class="figure">n/a</p>
+          </div>
+        </div>
+        <p class="hint">Notes in the pool. TVL <span id="pool-tvl">n/a</span></p>
+        <p id="pool-status" class="status">Choose a chain.</p>
+      </section>
+
+      <section class="card balance-card">
+        <div class="balance-head">
+          <div>
+            <h2>Shielded Balance</h2>
+            <p id="balance" class="figure">Unlock notes to see it.</p>
+          </div>
+        </div>
+        <div class="acts">
+          <button class="act" id="act-shield" type="button" aria-pressed="true">Deposit</button>
+          <button class="act" id="act-send" type="button" aria-pressed="false">Private Send</button>
+          <button class="act" id="act-withdraw" type="button" aria-pressed="false">Withdraw</button>
+        </div>
+        <section class="panel" id="panel-shield" role="tabpanel">
+          <p class="hint">This moves test coins from your wallet into the pool. You get a private note that lives in this browser.</p>
+          <form id="shield-form">
+            <label>Amount <input id="shield-amount" inputmode="decimal" autocomplete="off" placeholder="0.01" required></label>
+            <button class="btn" id="shield-submit" type="submit">Deposit</button>
+          </form>
+        </section>
+        <section class="panel" id="panel-send" role="tabpanel" hidden>
+          <p class="hint">Send part of a note to a shielded address. The amount and recipient stay off the public record. Building the proof happens on this device.</p>
+          <p class="hint" id="proof-note"></p>
+          <form id="send-form">
+            <label>Note to spend <select id="send-note"></select></label>
+            <label>Their shielded address <textarea id="send-address" rows="3" placeholder="shader:..." required></textarea></label>
+            <label>Amount <input id="send-amount" inputmode="decimal" autocomplete="off" placeholder="0.01" required></label>
+            <button class="btn" id="send-submit" type="submit">Send privately</button>
+          </form>
+          <div id="gift-box" class="gift" hidden>
+            <p>Send this encrypted note through a private chat. The chain does not carry it.</p>
+            <textarea id="gift-text" readonly rows="3"></textarea>
+            <button class="btn line" id="copy-gift" type="button">Copy encrypted note</button>
+          </div>
+        </section>
+        <section class="panel" id="panel-withdraw" role="tabpanel" hidden>
+          <p class="hint">Turn a private note back into test coins at a normal address. That address and the amount become public.</p>
+          <form id="withdraw-form">
+            <label>Note to spend <select id="withdraw-note"></select></label>
+            <label>Public address <input id="withdraw-address" autocomplete="off" placeholder="Wallet address" required></label>
+            <label>Amount <input id="withdraw-amount" inputmode="decimal" autocomplete="off" placeholder="0.01" required></label>
+            <button class="btn" id="withdraw-submit" type="submit">Withdraw</button>
+          </form>
+        </section>
+        <p id="status" class="status" role="status"></p>
+        <p id="result" class="status"></p>
+      </section>
+
+      <section class="card wizard" id="wizard">
+        <h2>Proof engine</h2>
+        <p id="proof-caption">Proof engine idle</p>
+        <div id="progress" class="progress" hidden>
+          <p id="progress-label">Working</p>
+          <div class="track" aria-hidden="true"><span id="progress-bar"></span></div>
+          <p id="progress-detail"></p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Activity</h2>
+        <div id="activity-list" class="activity"></div>
+      </section>
+
+      <section class="card score-card">
+        <h2>Privacy Score</h2>
+        <p id="privacy-score" class="figure">n/a</p>
+        <p id="privacy-note" class="hint">Estimate. Waiting for the pool note count.</p>
+      </section>
+
+      <section class="card" id="multichain">
+        <h2>Multichain</h2>
+        <div id="chain-probes" class="probes"></div>
+        <div class="chains" id="chains"></div>
+      </section>
     </div>
+  </section>
+
+  <section class="card room" id="panel-notes" role="tabpanel" hidden>
+    <h2>Notes</h2>
+    <p class="hint" id="vault-meta">Notes are encrypted in this browser. Unlock them with a wallet signature.</p>
+    <div class="row">
+      <button class="btn line" id="connect-solana" type="button">Connect Solana</button>
+      <button class="btn line" id="unlock" type="button">Unlock notes</button>
+      <button class="btn line" id="export-notes" type="button">Export</button>
+      <label class="btn line file">Import <input id="import-file" type="file" accept="application/json,.json"></label>
+    </div>
+    <label class="picker" id="evm-picker" hidden>Choose a wallet
+      <select id="evm-choice"></select>
+    </label>
+    <p id="wallet-status" class="status">No wallet connected.</p>
+    <label>Your shielded address <textarea id="my-address" readonly rows="3" placeholder="Unlock notes to create one"></textarea></label>
+    <button class="btn line" id="copy-address" type="button">Copy shielded address</button>
+    <div id="note-list" class="notes"></div>
+    <form id="gift-form">
+      <label>Encrypted note someone sent you <textarea id="gift-in" rows="3" placeholder="gift1..."></textarea></label>
+      <button class="btn line" type="submit">Add note</button>
+    </form>
+  </section>
+
+  <section class="card room" id="panel-keys" role="tabpanel" hidden>
+    <h2>Viewing Keys</h2>
+    <p class="hint">User-controlled disclosure starts here. A viewing key can read notes. It cannot spend. Share it only with someone you choose.</p>
+    <p id="keys-status" class="status">Unlock notes to see viewing keys.</p>
+    <label>Classical viewing public key
+      <textarea id="view-public-key" readonly rows="3" placeholder="Unlock notes to reveal this key"></textarea>
+    </label>
+    <button class="btn line" id="copy-view-key" type="button">Copy viewing public key</button>
+    <p class="hint" id="pq-view-note">The post-quantum viewing key is published inside the shielded address after you unlock notes. It is derived on this device and is not a spending key.</p>
+  </section>
+
+  <section class="card room" id="panel-relayer" role="tabpanel" hidden>
+    <h2>Relayer</h2>
+    <p class="hint">The relayer can submit a private send or withdrawal so the public transaction is not tied to your wallet gas payment.</p>
     <label class="toggle">
       <input id="use-relayer" type="checkbox" checked>
       Use relayer (recommended)
@@ -91,78 +286,6 @@
     <label>Relayer URL
       <input id="relayer-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8787">
     </label>
-    <section class="panel" id="panel-shield" role="tabpanel">
-      <p class="hint">This moves test coins from your wallet into the pool. You get a private note that lives in this browser.</p>
-      <form id="shield-form">
-        <label>Amount <input id="shield-amount" inputmode="decimal" autocomplete="off" placeholder="0.01" required></label>
-        <button class="btn bolt-source" id="shield-submit" type="submit">Shield</button>
-      </form>
-    </section>
-    <section class="panel" id="panel-send" role="tabpanel" hidden>
-      <p class="hint">Send part of a note to a shielded address. The amount and recipient stay off the public record. Building the proof happens on this device.</p>
-      <p class="hint" id="proof-note"></p>
-      <form id="send-form">
-        <label>Note to spend <select id="send-note"></select></label>
-        <label>Their shielded address <textarea id="send-address" rows="3" placeholder="shader:…" required></textarea></label>
-        <label>Amount <input id="send-amount" inputmode="decimal" autocomplete="off" placeholder="0.01" required></label>
-        <button class="btn bolt-source" id="send-submit" type="submit">Send privately</button>
-      </form>
-      <div id="gift-box" class="gift" hidden>
-        <p>Send this encrypted note through a private chat. The chain does not carry it.</p>
-        <textarea id="gift-text" readonly rows="3"></textarea>
-        <button class="btn line bolt-source" id="copy-gift" type="button">Copy encrypted note</button>
-      </div>
-    </section>
-    <section class="panel" id="panel-withdraw" role="tabpanel" hidden>
-      <p class="hint">Turn a private note back into test coins at a normal address. That address and the amount become public.</p>
-      <form id="withdraw-form">
-        <label>Note to spend <select id="withdraw-note"></select></label>
-        <label>Public address <input id="withdraw-address" autocomplete="off" placeholder="Wallet address" required></label>
-        <label>Amount <input id="withdraw-amount" inputmode="decimal" autocomplete="off" placeholder="0.01" required></label>
-        <button class="btn bolt-source" id="withdraw-submit" type="submit">Withdraw</button>
-      </form>
-    </section>
-    <p id="status" class="status" role="status"></p>
-    <p id="result" class="status"></p>
-  </section>
-
-  <section class="card">
-    <h2>Activity</h2>
-    <div id="activity-list" class="activity"></div>
-  </section>
-
-  <section class="card score-card">
-    <h2>Privacy Score</h2>
-    <p id="privacy-score" class="figure">—</p>
-    <p id="privacy-note" class="hint">Estimate. Waiting for the pool note count.</p>
-  </section>
-
-  <section class="card" id="multichain">
-    <h2>Multichain</h2>
-    <div id="chain-probes" class="probes"></div>
-    <div class="chains" id="chains"></div>
-  </section>
-
-  <section class="card" id="panel-notes" role="tabpanel" hidden>
-    <h2>Vault</h2>
-    <p class="hint" id="vault-meta">Notes are encrypted in this browser. Unlock them with a wallet signature.</p>
-    <div class="row">
-      <button class="btn line bolt-source" id="connect-solana" type="button">Connect Solana</button>
-      <button class="btn line bolt-source" id="unlock" type="button">Unlock notes</button>
-      <button class="btn line bolt-source" id="export-notes" type="button">Export</button>
-      <label class="btn line file bolt-source">Import <input id="import-file" type="file" accept="application/json,.json"></label>
-    </div>
-    <label class="picker" id="evm-picker" hidden>Choose a wallet
-      <select id="evm-choice"></select>
-    </label>
-    <p id="wallet-status" class="status">No wallet connected.</p>
-    <label>Your shielded address <textarea id="my-address" readonly rows="3" placeholder="Unlock notes to create one"></textarea></label>
-    <button class="btn line bolt-source" id="copy-address" type="button">Copy shielded address</button>
-    <div id="note-list" class="notes"></div>
-    <form id="gift-form">
-      <label>Encrypted note someone sent you <textarea id="gift-in" rows="3" placeholder="gift1…"></textarea></label>
-      <button class="btn line bolt-source" type="submit">Add note</button>
-    </form>
   </section>
 </main>
 <footer>
@@ -170,17 +293,17 @@
 </footer>
 <div id="onboarding" class="modal" hidden>
   <div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
-    <p class="banner tight">Testnet only, unaudited</p>
+    <p class="banner tight">Testnet only, unaudited.</p>
     <h2 id="onboard-title">What shielding means</h2>
     <ol>
       <li>A normal wallet is a glass box. Anyone can see the balance and every payment.</li>
       <li>Shielding puts test coins into a shared pool. You receive a private note. The pool records the seal, not the amount.</li>
       <li>A private send gives that note to someone else's shielded address.</li>
       <li>Withdraw sends the test coins to a normal address. That part is public again.</li>
-      <li>Notes stay in this browser, locked by a wallet signature. Export a backup.</li>
+      <li>Notes stay in this browser, locked by a wallet signature. Export a backup. Viewing keys support user-controlled disclosure and cannot spend.</li>
     </ol>
     <p>The coins are play money. The cryptography has not been audited.</p>
-    <button class="btn bolt-source" id="onboard-ok" type="button">I understand. This is testnet only.</button>
+    <button class="btn" id="onboard-ok" type="button">I understand. This is testnet only.</button>
   </div>
 </div>
 <script type="module" src="./src/main.ts"></script>
