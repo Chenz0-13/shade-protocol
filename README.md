@@ -1,10 +1,36 @@
-# Shader Protocol
+<p align="center">
+  <img src="assets/shader-logo.png" alt="Shader Protocol" width="112" />
+</p>
+
+<h1 align="center">Shader Protocol</h1>
+
+<p align="center"><strong>Financial privacy with user-controlled disclosure.</strong></p>
+
+<p align="center">
+  Post-quantum shielded pools, hash-only Plonky3 STARK proofs, and hybrid X-Wing note delivery.<br />
+  Built for Ethereum and Robinhood Chain Testnet.
+</p>
+
+<p align="center">
+  <a href="https://shaderprotocol.xyz">Website</a> ·
+  <a href="website/docs/WHITEPAPER.md">Whitepaper</a> ·
+  <a href="website/docs/LITEPAPER.md">Litepaper</a> ·
+  <a href="https://x.com/ShaderProtocol">X (@ShaderProtocol)</a>
+</p>
+<p align="center">
+  <a href="docs/architecture-tiers.md">Architecture</a> ·
+  <a href="docs/threat-model-scorecard.md">Threat Model</a> ·
+  <a href="contracts/evm/src/pq/pool/ShadePoolV2.sol">Contracts</a> ·
+  <a href="SECURITY.md">Security</a>
+</p>
 
 The product name is Shader Protocol. Repository paths, the npm package `shade-protocol`, contract names such as `ShadePool`, and the `ShadeClient` SDK class are unchanged.
 
 > **Testnet only, unaudited.** Shader Protocol is experimental software for devnet and testnet only. It has not been audited. The Groth16 proving keys are a single-party development setup. No token is offered and there is no token sale. Do not point this software at mainnet.
 
 What a reviewer should read first is [docs/architecture-tiers.md](docs/architecture-tiers.md). Tier 1 is the post-quantum shielded core (`ShadePoolV2`, the Plonky3 verifier, note format v3, `ShaderPQGuard`). Tier 2 is experimental off-chain code (dark pool, payroll, agent allowances) and is not part of that audit. Tier 3 is the legacy Groth16 pools, also listed in [LEGACY.md](LEGACY.md). The public scorecard is [docs/threat-model-scorecard.md](docs/threat-model-scorecard.md).
+
+<p align="center"><img src="assets/shader-demo-infographic.png" alt="Shader Protocol end-to-end shielded transfer demo" width="100%" /></p>
 
 TypeScript SDK and Circom circuit for a shielded-note pool: Poseidon
 commitments, nullifiers, hybrid post-quantum note delivery (note format v3),
