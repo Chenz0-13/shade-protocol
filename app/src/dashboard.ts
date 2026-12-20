@@ -4,6 +4,7 @@ import { viewCall } from "../../src/app/evmCall.js";
 import { hexWords, insertionsInLog } from "../../src/app/leaves.js";
 import { privacyEstimate } from "../../src/app/privacy.js";
 import { fetchEvmPoolLogs, readSolanaPoolHeader } from "./chain.js";
+import { chainIconElement } from "./tokenIcons.js";
 
 export interface Pulse {
   height: string;
@@ -129,13 +130,15 @@ export function paintChains(
     button.className = "probe";
     button.dataset.chain = row.id;
     button.setAttribute("aria-pressed", row.id === selected ? "true" : "false");
+    const mark = chainIconElement(row.id);
     const name = document.createElement("b");
     name.textContent = row.name;
     const block = document.createElement("small");
     block.textContent = row.block === "n/a" ? "n/a" : `#${row.block}`;
     const badge = document.createElement("span");
+    badge.className = "badge";
     badge.textContent = row.state;
-    button.append(name, block, badge);
+    button.append(mark, name, block, badge);
     root.append(button);
   }
 }

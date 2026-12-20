@@ -1,6 +1,8 @@
 import "./polyfill.js";
 import { PublicKey } from "@solana/web3.js";
 import wizardUrl from "../../website/assets/wizard.png";
+import valhallaUrl from "../public/valhalla-backdrop.jpg";
+import { chainIconElement, fillMedallion } from "./tokenIcons.js";
 import { EXT_DOMAIN } from "../../src/core/constants.js";
 import { generatePrivacyKeys } from "../../src/core/crypto/keys.js";
 import { noteNullifier } from "../../src/core/crypto/note.js";
@@ -114,6 +116,9 @@ function init(): void {
   for (const portrait of document.querySelectorAll<HTMLImageElement>(".wizard-mark")) {
     portrait.src = wizardUrl;
   }
+  for (const backdrop of document.querySelectorAll<HTMLImageElement>(".valhalla-backdrop")) {
+    backdrop.src = valhallaUrl;
+  }
   renderChains();
   renderPoolCatalog();
   bindTabs();
@@ -133,11 +138,13 @@ function init(): void {
   $("open-pool").addEventListener("click", () => showView("shield"));
   $("pool-search").addEventListener("input", () => renderPoolCatalog());
   $("copy-view-key").addEventListener("click", () => void copyText($<HTMLTextAreaElement>("view-public-key").value));
-  $("app-views").addEventListener("click", (event) => {
+  $("mobile-nav").addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>("[data-view]");
     if (!button?.dataset.view) return;
     showView(button.dataset.view as ViewName);
   });
+  $("open-keys").addEventListener("click", () => showView("keys"));
+  $("open-relayer").addEventListener("click", () => showView("relayer"));
   $("chain-probes").addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>("[data-chain]");
     if (!button?.dataset.chain) return;
@@ -233,9 +240,9 @@ function showView(name: ViewName): void {
     relayer: "Relayer",
   };
   $("console-title").textContent = titles[name];
-  for (const button of document.querySelectorAll<HTMLButtonElement>("#app-views [data-view]")) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>("#mobile-nav [data-view]")) {
     const view = button.dataset.view;
-    const current = name === "send" || name === "withdraw" ? "shield" : name;
+    const current = name === "keys" ? "notes" : name === "relayer" ? "shield" : name;
     button.setAttribute("aria-current", view === current ? "page" : "false");
   }
 }
@@ -284,6 +291,7 @@ function renderChains(): void {
     button.type = "button";
     button.className = "chain";
     button.setAttribute("aria-pressed", chain.id === state.chainId ? "true" : "false");
+    const mark = chainIconElement(chain.id);
     const title = document.createElement("b");
     title.textContent = chain.name;
     const detail = document.createElement("small");
@@ -293,7 +301,7 @@ function renderChains(): void {
     const badge = document.createElement("span");
     badge.className = "badge";
     badge.textContent = statusLabel(status);
-    button.append(title, detail, badge);
+    button.append(mark, title, detail, badge);
     $("chain-pill").textContent = getDeployment(state.chainId).name;
     button.addEventListener("click", () => {
       selectPool({
@@ -393,8 +401,7 @@ function poolCard(choice: PoolChoice, compact: boolean): HTMLButtonElement {
   const pressed = choice.id === current.id || choice.id === `asset-${state.assetPool.toLowerCase()}`;
   button.setAttribute("aria-pressed", pressed ? "true" : "false");
   const mark = document.createElement("span");
-  mark.className = "ticker-medallion";
-  mark.textContent = choice.ticker;
+  fillMedallion(mark, choice.ticker);
   const copy = document.createElement("span");
   const title = document.createElement("b");
   title.textContent = `${choice.ticker}  ${choice.name}`;
@@ -432,7 +439,8 @@ function renderPoolCatalog(): void {
 function paintFeaturedPool(): void {
   const choice = selectedChoice();
   const chain = choice.chainId ? getDeployment(choice.chainId) : getDeployment(state.chainId);
-  $("focus-symbols").textContent = choice.ticker;
+  fillMedallion($("focus-symbols"), choice.ticker);
+  fillMedallion($("console-mark"), choice.ticker);
   $("focus-name").textContent = choice.ticker;
   $("focus-type").textContent = choice.kind;
   $("focus-venue").textContent = chain.name;
