@@ -44,7 +44,7 @@ export async function probeChains(): Promise<Array<{ id: string; name: string; b
         const state = status === "coming-soon" ? "Soon" : status === "deployed" ? "Live" : "No pool";
         return { id: chain.id, name: shortName(chain), block: pulse.height, state };
       } catch {
-        return { id: chain.id, name: shortName(chain), block: "—", state: "Unreachable" };
+        return { id: chain.id, name: shortName(chain), block: "n/a", state: "Unreachable" };
       }
     }),
   );
@@ -53,8 +53,8 @@ export async function probeChains(): Promise<Array<{ id: string; name: string; b
 export function paintPulse(pulse: Pulse | null): void {
   const label = document.querySelector("#pulse-height");
   const meta = document.querySelector("#pulse-meta");
-  if (label) label.textContent = pulse ? `#${pulse.height}` : "—";
-  if (meta) meta.textContent = `Last block ${pulse?.age ?? "—"} · Gas ${pulse?.gas ?? "—"}`;
+  if (label) label.textContent = pulse ? `#${pulse.height}` : "n/a";
+  if (meta) meta.textContent = `Last block ${pulse?.age ?? "n/a"}. Gas ${pulse?.gas ?? "n/a"}`;
   const svg = document.querySelector<SVGSVGElement>("#pulse-chart");
   const line = svg?.querySelector("polyline");
   if (!line) return;
@@ -78,9 +78,9 @@ export function paintPool(card: PoolCard | null, decimals: number, symbol: strin
   const tvl = document.querySelector("#pool-tvl");
   const ring = document.querySelector<SVGCircleElement>("#pool-ring");
   const count = card?.notes ?? null;
-  if (notes) notes.textContent = count === null ? "—" : count.toString();
+  if (notes) notes.textContent = count === null ? "n/a" : count.toString();
   if (tvl) {
-    tvl.textContent = card?.tvl === null || card?.tvl === undefined ? "—" : displayAmount(card.tvl, decimals, symbol);
+    tvl.textContent = card?.tvl === null || card?.tvl === undefined ? "n/a" : displayAmount(card.tvl, decimals, symbol);
   }
   if (ring) {
     const length = 2 * Math.PI * 52;
@@ -90,7 +90,7 @@ export function paintPool(card: PoolCard | null, decimals: number, symbol: strin
   const estimate = privacyEstimate(count);
   const score = document.querySelector("#privacy-score");
   const scoreText = document.querySelector("#privacy-note");
-  if (score) score.textContent = estimate.score === null ? "—" : String(estimate.score);
+  if (score) score.textContent = estimate.score === null ? "n/a" : String(estimate.score);
   if (scoreText) scoreText.textContent = estimate.text;
   const list = document.querySelector("#activity-list");
   if (!list) return;
@@ -98,7 +98,7 @@ export function paintPool(card: PoolCard | null, decimals: number, symbol: strin
   if (!card || card.rows.length === 0) {
     const empty = document.createElement("p");
     empty.className = "hint";
-    empty.textContent = count === null ? "—" : "No pool events in the windows we read.";
+    empty.textContent = count === null ? "n/a" : "No pool events in the windows we read.";
     list.append(empty);
     return;
   }
@@ -126,13 +126,13 @@ export function paintChains(
   for (const row of rows) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "probe bolt-source";
+    button.className = "probe";
     button.dataset.chain = row.id;
     button.setAttribute("aria-pressed", row.id === selected ? "true" : "false");
     const name = document.createElement("b");
     name.textContent = row.name;
     const block = document.createElement("small");
-    block.textContent = row.block === "—" ? "—" : `#${row.block}`;
+    block.textContent = row.block === "n/a" ? "n/a" : `#${row.block}`;
     const badge = document.createElement("span");
     badge.textContent = row.state;
     button.append(name, block, badge);
@@ -171,7 +171,7 @@ async function nearPulse(rpcUrl: string): Promise<Pulse> {
   const height = status.sync_info?.latest_block_height;
   const time = status.sync_info?.latest_block_time;
   return {
-    height: height === undefined ? "—" : group(BigInt(height)),
+    height: height === undefined ? "n/a" : group(BigInt(height)),
     gas: null,
     age: time ? ageFromSeconds(Math.floor(Date.parse(time) / 1000)) : null,
   };

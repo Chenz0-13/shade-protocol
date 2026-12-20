@@ -50,7 +50,6 @@ import {
   syncSolanaPool,
   type PoolView,
 } from "./chain.js";
-import { finishCharge, mountBolts, setWizardCharging } from "./bolt.js";
 import { fetchRelayerQuote, submitRelay, waitForRelay } from "./relayerClient.js";
 import { paintChains, paintPool, paintPulse, probeChains, readPoolCard, readPulse, rememberHeight } from "./dashboard.js";
 import { connectEvm, connectSolana, listEvmProviders, listSolanaProviders, signEvm, signSolana, type Eip1193, type SolanaProvider } from "./wallets.js";
@@ -79,6 +78,7 @@ const state: {
   artifacts: Artifacts | null;
   artifactNote: string;
   busy: boolean;
+  assetPool: "native" | "USDC" | "SHADR";
 } = {
   chainId: "solana-devnet",
   evm: null,
@@ -87,9 +87,19 @@ const state: {
   pool: null,
   poolError: null,
   artifacts: null,
-  artifactNote: "Checking for proof files…",
+  artifactNote: "Checking for proof files...",
   busy: false,
+  assetPool: "native",
 };
+
+interface PoolChoice {
+  id: string;
+  ticker: string;
+  name: string;
+  kind: string;
+  chainId: string | null;
+  asset: "native" | "USDC" | "SHADR";
+}
 
 const $ = <T extends HTMLElement>(id: string) => {
   const node = document.getElementById(id);
@@ -101,22 +111,42 @@ const onboardKey = "shader.onboarded.v1";
 let relayerChoice: boolean | null = null;
 
 function init(): void {
-  const portrait = document.querySelector<HTMLImageElement>(".wizard-frame img");
-  if (portrait) portrait.src = wizardUrl;
+  for (const portrait of document.querySelectorAll<HTMLImageElement>(".wizard-mark")) {
+    portrait.src = wizardUrl;
+  }
   renderChains();
+  renderPoolCatalog();
   bindTabs();
   bindForms();
   renderWallet();
   renderVault();
-  mountBolts($("wizard"));
-  $("chain-pill").addEventListener("click", () => $("multichain").scrollIntoView({ block: "start" }));
+  $("chain-pill").addEventListener("click", () => {
+    showView("shield");
+    $("multichain").scrollIntoView({ block: "start" });
+  });
+  $("refresh-data").addEventListener("click", () => {
+    void refreshPool(false);
+    void refreshDashboard();
+    void refreshProbes();
+    void refreshRelayerQuote();
+  });
+  $("open-pool").addEventListener("click", () => showView("shield"));
+  $("pool-search").addEventListener("input", () => renderPoolCatalog());
+  $("copy-view-key").addEventListener("click", () => void copyText($<HTMLTextAreaElement>("view-public-key").value));
+  $("app-views").addEventListener("click", (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("[data-view]");
+    if (!button?.dataset.view) return;
+    showView(button.dataset.view as ViewName);
+  });
   $("chain-probes").addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>("[data-chain]");
     if (!button?.dataset.chain) return;
     state.chainId = button.dataset.chain;
+    state.assetPool = "native";
     state.pool = null;
     state.poolError = null;
     renderChains();
+    renderPoolCatalog();
     renderVault();
     void refreshPool(false);
     void refreshDashboard();
@@ -175,23 +205,48 @@ function init(): void {
   void refreshPool(false);
 }
 
-function bindTabs(): void {
-  const tabs = ["home", "shield", "send", "withdraw", "notes"] as const;
-  const show = (name: (typeof tabs)[number]) => {
-    for (const other of tabs) {
-      $(`tab-${other}`).setAttribute("aria-selected", other === name ? "true" : "false");
-      if (other === "home") continue;
-      $<HTMLElement>(`panel-${other}`).hidden = other !== name;
-    }
-    for (const act of ["shield", "send", "withdraw"] as const) {
-      $(`act-${act}`).setAttribute("aria-pressed", act === name ? "true" : "false");
-    }
-  };
-  for (const name of tabs) $(`tab-${name}`).addEventListener("click", () => show(name));
-  for (const act of ["shield", "send", "withdraw"] as const) {
-    $(`act-${act}`).addEventListener("click", () => show(act));
+type ViewName = "home" | "shield" | "send" | "withdraw" | "notes" | "keys" | "relayer";
+
+function showView(name: ViewName): void {
+  const tabs: ViewName[] = ["home", "shield", "send", "withdraw", "notes", "keys", "relayer"];
+  for (const other of tabs) {
+    $(`tab-${other}`).setAttribute("aria-selected", other === name ? "true" : "false");
   }
-  show("shield");
+  $<HTMLElement>("view-pools").hidden = name !== "home";
+  $<HTMLElement>("view-console").hidden = name !== "shield" && name !== "send" && name !== "withdraw";
+  $<HTMLElement>("panel-notes").hidden = name !== "notes";
+  $<HTMLElement>("panel-keys").hidden = name !== "keys";
+  $<HTMLElement>("panel-relayer").hidden = name !== "relayer";
+  for (const panel of ["shield", "send", "withdraw"] as const) {
+    $<HTMLElement>(`panel-${panel}`).hidden = panel !== name;
+  }
+  for (const act of ["shield", "send", "withdraw"] as const) {
+    $(`act-${act}`).setAttribute("aria-pressed", act === name ? "true" : "false");
+  }
+  const titles: Record<ViewName, string> = {
+    home: "Pools",
+    shield: "Deposit",
+    send: "Private send",
+    withdraw: "Withdraw",
+    notes: "Notes",
+    keys: "Viewing keys",
+    relayer: "Relayer",
+  };
+  $("console-title").textContent = titles[name];
+  for (const button of document.querySelectorAll<HTMLButtonElement>("#app-views [data-view]")) {
+    const view = button.dataset.view;
+    const current = name === "send" || name === "withdraw" ? "shield" : name;
+    button.setAttribute("aria-current", view === current ? "page" : "false");
+  }
+}
+
+function bindTabs(): void {
+  const tabs: ViewName[] = ["home", "shield", "send", "withdraw", "notes", "keys", "relayer"];
+  for (const name of tabs) $(`tab-${name}`).addEventListener("click", () => showView(name));
+  for (const act of ["shield", "send", "withdraw"] as const) {
+    $(`act-${act}`).addEventListener("click", () => showView(act));
+  }
+  showView("home");
 }
 
 function bindForms(): void {
@@ -238,18 +293,17 @@ function renderChains(): void {
     const badge = document.createElement("span");
     badge.className = "badge";
     badge.textContent = statusLabel(status);
-    button.classList.add("bolt-source");
     button.append(title, detail, badge);
     $("chain-pill").textContent = getDeployment(state.chainId).name;
     button.addEventListener("click", () => {
-      state.chainId = chain.id;
-      state.pool = null;
-      state.poolError = null;
-      renderChains();
-      renderVault();
-      void refreshPool(false);
-      void refreshDashboard();
-      void refreshRelayerQuote();
+      selectPool({
+        id: chain.id,
+        ticker: chain.nativeSymbol,
+        name: chain.name,
+        kind: chain.kind,
+        chainId: chain.id,
+        asset: "native",
+      });
     });
     const faucet = document.createElement("a");
     faucet.href = chain.faucetUrl;
@@ -262,6 +316,131 @@ function renderChains(): void {
     wrap.append(button, faucet);
     root.append(wrap);
   }
+}
+
+function poolChoices(): PoolChoice[] {
+  const chains = DEPLOYMENTS.map((chain) => ({
+    id: chain.id,
+    ticker: chain.nativeSymbol,
+    name: chain.name,
+    kind: `${chain.kind.toUpperCase()} shielded pool`,
+    chainId: chain.id,
+    asset: "native" as const,
+  }));
+  return [
+    ...chains,
+    {
+      id: "asset-usdc",
+      ticker: "USDC",
+      name: "ShadePoolV2 USDC",
+      kind: "Pool v2 asset",
+      chainId: null,
+      asset: "USDC",
+    },
+    {
+      id: "asset-shadr",
+      ticker: "SHADR",
+      name: "ShadePoolV2 SHADR",
+      kind: "Pool v2 asset",
+      chainId: null,
+      asset: "SHADR",
+    },
+  ];
+}
+
+function poolStatusLabel(choice: PoolChoice): string {
+  if (choice.asset !== "native") return "Not deployed yet";
+  if (!choice.chainId) return "Not deployed yet";
+  return statusLabel(deploymentStatus(getDeployment(choice.chainId)));
+}
+
+function selectedChoice(): PoolChoice {
+  if (state.assetPool === "USDC") {
+    return poolChoices().find((item) => item.id === "asset-usdc") ?? poolChoices()[0]!;
+  }
+  if (state.assetPool === "SHADR") {
+    return poolChoices().find((item) => item.id === "asset-shadr") ?? poolChoices()[0]!;
+  }
+  const chain = getDeployment(state.chainId);
+  return {
+    id: chain.id,
+    ticker: chain.nativeSymbol,
+    name: chain.name,
+    kind: `${chain.kind.toUpperCase()} shielded pool`,
+    chainId: chain.id,
+    asset: "native",
+  };
+}
+
+function selectPool(choice: PoolChoice): void {
+  state.assetPool = choice.asset;
+  if (choice.chainId) state.chainId = choice.chainId;
+  state.pool = null;
+  state.poolError = null;
+  renderChains();
+  renderPoolCatalog();
+  renderVault();
+  void refreshPool(false);
+  void refreshDashboard();
+  void refreshRelayerQuote();
+}
+
+function poolCard(choice: PoolChoice, compact: boolean): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = compact ? "quick-pick" : "pool-card-item";
+  const current = selectedChoice();
+  const pressed = choice.id === current.id || choice.id === `asset-${state.assetPool.toLowerCase()}`;
+  button.setAttribute("aria-pressed", pressed ? "true" : "false");
+  const mark = document.createElement("span");
+  mark.className = "ticker-medallion";
+  mark.textContent = choice.ticker;
+  const copy = document.createElement("span");
+  const title = document.createElement("b");
+  title.textContent = `${choice.ticker}  ${choice.name}`;
+  const meta = document.createElement("small");
+  meta.textContent = choice.kind;
+  copy.append(title, meta);
+  const badge = document.createElement("span");
+  badge.className = "badge";
+  badge.textContent = poolStatusLabel(choice);
+  button.append(mark, copy, badge);
+  button.addEventListener("click", () => {
+    selectPool(choice);
+    showView("shield");
+  });
+  return button;
+}
+
+function renderPoolCatalog(): void {
+  const query = $<HTMLInputElement>("pool-search").value.trim().toLowerCase();
+  const choices = poolChoices().filter((choice) => {
+    if (!query) return true;
+    return `${choice.ticker} ${choice.name} ${choice.kind}`.toLowerCase().includes(query);
+  });
+  const grid = $("pool-grid");
+  const picks = $("quick-picks");
+  grid.replaceChildren();
+  picks.replaceChildren();
+  for (const choice of choices) grid.append(poolCard(choice, false));
+  for (const choice of poolChoices().filter((item) => item.chainId === "solana-devnet" || item.chainId === "robinhood-testnet" || item.asset !== "native")) {
+    picks.append(poolCard(choice, true));
+  }
+  paintFeaturedPool();
+}
+
+function paintFeaturedPool(): void {
+  const choice = selectedChoice();
+  const chain = choice.chainId ? getDeployment(choice.chainId) : getDeployment(state.chainId);
+  $("focus-symbols").textContent = choice.ticker;
+  $("focus-name").textContent = choice.ticker;
+  $("focus-type").textContent = choice.kind;
+  $("focus-venue").textContent = chain.name;
+  $("focus-desc").textContent = choice.asset === "native"
+    ? `Deposit ${choice.ticker} test coins into this shielded pool. Notes stay in this browser. User-controlled disclosure uses viewing keys after unlock.`
+    : `${choice.ticker} is a ShadePoolV2 asset pool. This copy of the app does not have a deployed ${choice.ticker} pool address yet.`;
+  $("console-ticker").textContent = choice.ticker;
+  $("focus-status").textContent = poolStatusLabel(choice);
 }
 
 function renderWallet(): void {
@@ -294,18 +473,35 @@ function renderVault(): void {
   fillSelect("send-note", chain, unlocked?.payload.notes ?? []);
   fillSelect("withdraw-note", chain, unlocked?.payload.notes ?? []);
   renderNoteList(chain, unlocked?.payload.notes ?? []);
-  const ready = deploymentStatus(chain) === "deployed";
+  renderViewingKeys(unlocked);
+  const ready = deploymentStatus(chain) === "deployed" && state.assetPool === "native";
   $<HTMLButtonElement>("shield-submit").disabled = !ready || state.busy;
   $<HTMLButtonElement>("send-submit").disabled = !ready || state.busy || !state.artifacts;
   $<HTMLButtonElement>("withdraw-submit").disabled = !ready || state.busy || !state.artifacts;
   $("proof-note").textContent = state.artifactNote;
   const pool = $("pool-status");
-  if (deploymentStatus(chain) === "coming-soon") {
+  if (state.assetPool !== "native") {
+    pool.textContent = `${state.assetPool} pool is not deployed yet. Deposit, send, and withdraw stay off until a pool address is added.`;
+  } else if (deploymentStatus(chain) === "coming-soon") {
     pool.textContent = `Coming soon. Contract ${chain.contractId} is on NEAR testnet. This app does not connect a NEAR wallet yet.`;
   }
-  else if (!ready) pool.textContent = "Not deployed yet. Shield, send, and withdraw stay off until a pool address is added.";
+  else if (!ready) pool.textContent = "Not deployed yet. Deposit, send, and withdraw stay off until a pool address is added.";
   else if (state.pool) pool.textContent = `The pool is readable. It holds ${state.pool.nextIndex.toString()} notes.`;
-  else pool.textContent = state.poolError ?? "Reading the pool…";
+  else pool.textContent = state.poolError ?? "Reading the pool...";
+  paintFeaturedPool();
+  $("focus-notes").textContent = $("pool-notes").textContent ?? "n/a";
+  $("focus-tvl").textContent = $("pool-tvl").textContent ?? "n/a";
+}
+
+function renderViewingKeys(unlocked: Unlocked | null): void {
+  const field = $<HTMLTextAreaElement>("view-public-key");
+  if (!unlocked?.payload.identity) {
+    field.value = "";
+    $("keys-status").textContent = "Unlock notes to see viewing keys.";
+    return;
+  }
+  field.value = unlocked.payload.identity.viewPublicKey;
+  $("keys-status").textContent = "Viewing public key unlocked. It can read notes and cannot spend.";
 }
 
 function fillSelect(id: string, chain: ChainDeployment, notes: readonly VaultNote[]): void {
@@ -346,7 +542,7 @@ function renderNoteList(chain: ChainDeployment, notes: readonly VaultNote[]): vo
     const title = document.createElement("strong");
     title.textContent = `${formatAmount(BigInt(note.value), chain.nativeDecimals)} ${chain.nativeSymbol}`;
     const meta = document.createElement("p");
-    meta.textContent = `${note.spent ? "Spent" : "Available"} · ${note.createdAt.slice(0, 10)} · ${note.commitment.slice(0, 12)}…`;
+    meta.textContent = `${note.spent ? "Spent" : "Available"} · ${note.createdAt.slice(0, 10)} · ${note.commitment.slice(0, 12)}...`;
     row.append(title, meta);
     if (!note.spent) {
       const remove = document.createElement("button");
@@ -424,6 +620,7 @@ async function unlock(): Promise<void> {
 
 async function shield(): Promise<void> {
   const chain = requireDeployed();
+  if (state.assetPool !== "native") throw new Error(`${state.assetPool} pool is not deployed yet.`);
   const unlocked = requireVault();
   if (!unlocked.payload.identity) throw new Error("Unlock notes first.");
   const value = parseAmount($<HTMLInputElement>("shield-amount").value, chain.nativeDecimals);
@@ -479,6 +676,7 @@ async function shieldSolana(
 
 async function transfer(mode: "send" | "withdraw"): Promise<void> {
   const chain = requireDeployed();
+  if (state.assetPool !== "native") throw new Error(`${state.assetPool} pool is not deployed yet.`);
   if (!state.artifacts) throw new Error(state.artifactNote);
   const unlocked = requireVault();
   if (!unlocked.payload.identity) throw new Error("Unlock notes first.");
@@ -1002,7 +1200,7 @@ function statusLabel(status: DeploymentStatus): string {
 }
 
 function short(value: string): string {
-  return value.length > 12 ? `${value.slice(0, 6)}…${value.slice(-4)}` : value;
+  return value.length > 12 ? `${value.slice(0, 6)}...${value.slice(-4)}` : value;
 }
 
 function showProgress(label: string, percent: number, busy: boolean): void {
@@ -1014,7 +1212,7 @@ function showProgress(label: string, percent: number, busy: boolean): void {
   const bar = $("progress-bar");
   bar.classList.toggle("busy", busy);
   setBar(percent);
-  if (busy) setWizardCharging(true);
+  if (busy) document.querySelector(".wizard")?.classList.add("charging");
 }
 
 function setBar(percent: number): void {
@@ -1022,12 +1220,10 @@ function setBar(percent: number): void {
 }
 
 function hideProgress(): void {
-  const wasCharging = document.querySelector(".wizard")?.classList.contains("charging") === true;
   $<HTMLDivElement>("progress").hidden = true;
   $("progress-bar").classList.remove("busy");
   $("proof-caption").textContent = "Proof engine idle";
-  if (wasCharging) finishCharge();
-  else setWizardCharging(false);
+  document.querySelector(".wizard")?.classList.remove("charging");
 }
 
 async function refreshRelayerQuote(): Promise<void> {
@@ -1038,19 +1234,23 @@ async function refreshRelayerQuote(): Promise<void> {
     box.checked = false;
     box.disabled = true;
     fee.textContent = "The relayer is for the EVM testnets. This chain still uses your wallet for gas.";
+    $("relayer-pill").textContent = "Wallet gas";
     return;
   }
   box.disabled = false;
   box.checked = relayerChoice ?? true;
   if (!box.checked) {
     fee.textContent = "Your wallet will submit the transaction and pay the gas.";
+    $("relayer-pill").textContent = "Wallet gas";
     return;
   }
   try {
     const quote = await fetchRelayerQuote(chain.chainId ?? 0);
     fee.textContent = `Relayer fee ${formatAmount(quote.fee, chain.nativeDecimals)} ${chain.nativeSymbol}, paid from the shielded amount. Relayer ${short(quote.relayer)}.`;
+    $("relayer-pill").textContent = "Relayer ready";
   } catch (error) {
     fee.textContent = explain(error);
+    $("relayer-pill").textContent = "Relayer offline";
   }
 }
 
@@ -1061,14 +1261,18 @@ async function refreshDashboard(): Promise<void> {
     const pulse = await readPulse(chain);
     rememberHeight(pulse.height);
     paintPulse(pulse);
+    $("network-status").textContent = `${chain.name} #${pulse.height}`;
   } catch {
     paintPulse(null);
+    $("network-status").textContent = `${chain.name} unreachable`;
   }
   try {
     paintPool(await readPoolCard(chain), chain.nativeDecimals, chain.nativeSymbol);
   } catch {
     paintPool(null, chain.nativeDecimals, chain.nativeSymbol);
   }
+  $("focus-notes").textContent = $("pool-notes").textContent ?? "n/a";
+  $("focus-tvl").textContent = $("pool-tvl").textContent ?? "n/a";
 }
 
 async function refreshProbes(): Promise<void> {
@@ -1106,7 +1310,7 @@ function explain(error: unknown): string {
     return "The wallet closed the request. Nothing was sent.";
   }
   const line = message.split("\n")[0] ?? message;
-  return line.length > 280 ? `${line.slice(0, 280)}…` : line;
+  return line.length > 280 ? `${line.slice(0, 280)}...` : line;
 }
 
 async function run(action: () => Promise<void>): Promise<void> {
