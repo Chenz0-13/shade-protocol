@@ -6,6 +6,8 @@ The repository is still [github.com/Chenz0-13/shade-protocol](https://github.com
 
 The testnet app source is `app/`. The Pages workflow builds it into `website/app/` before upload, including the development circuit files used for in-browser proofs. Those files are a single-party development setup.
 
+`shader-agent-widget.js` is the Shader Agent drawer for the marketing page and `/app/`. It defaults to on. Add `?agent=off` to hide it. If `VITE_SHADER_AGENT_PROXY_URL` is unset, the widget answers from a local guide and the live pool snapshot. Deploy notes for the AI proxy are in `workers/shader-agent/README.md`.
+
 ## Custom domain
 
 1. Rename `CNAME.example` to `CNAME`. The file should contain only the real domain, one line, with no scheme or path. The placeholder is `shaderprotocol.xyz`; change that line if the domain is different, then commit and push to `main`.

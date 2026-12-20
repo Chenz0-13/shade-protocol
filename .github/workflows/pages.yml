@@ -78,6 +78,9 @@ jobs:
           test -f website/app/artifacts/shielded_transfer.wasm
           test -f website/app/artifacts/shielded_transfer_final.zkey
           test -f website/app/artifacts/verification_key.json
+          test -f website/shader-agent-widget.js
+          grep -q "shader-agent-widget.js" website/index.html
+          grep -q "shader-agent-widget.js" website/app/index.html
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

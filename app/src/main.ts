@@ -54,6 +54,7 @@ import {
 } from "./chain.js";
 import { fetchRelayerQuote, submitRelay, waitForRelay } from "./relayerClient.js";
 import { paintChains, paintPool, paintPulse, probeChains, readPoolCard, readPulse, rememberHeight } from "./dashboard.js";
+import { applyShaderAgentEnv, publishShaderAgentPoolContext, rememberShaderAgentPoolStats } from "./shaderAgent.js";
 import { connectEvm, connectSolana, listEvmProviders, listSolanaProviders, signEvm, signSolana, type Eip1193, type SolanaProvider } from "./wallets.js";
 
 interface Unlocked {
@@ -113,6 +114,7 @@ const onboardKey = "shader.onboarded.v1";
 let relayerChoice: boolean | null = null;
 
 function init(): void {
+  applyShaderAgentEnv();
   for (const portrait of document.querySelectorAll<HTMLImageElement>(".wizard-mark")) {
     portrait.src = wizardUrl;
   }
@@ -121,6 +123,7 @@ function init(): void {
   }
   renderChains();
   renderPoolCatalog();
+  publishShaderAgentPoolContext(state.chainId, state.assetPool);
   bindTabs();
   bindForms();
   renderWallet();
@@ -155,6 +158,7 @@ function init(): void {
     renderChains();
     renderPoolCatalog();
     renderVault();
+    publishShaderAgentPoolContext(state.chainId, state.assetPool);
     void refreshPool(false);
     void refreshDashboard();
     void refreshRelayerQuote();
@@ -388,6 +392,7 @@ function selectPool(choice: PoolChoice): void {
   renderChains();
   renderPoolCatalog();
   renderVault();
+  publishShaderAgentPoolContext(state.chainId, state.assetPool);
   void refreshPool(false);
   void refreshDashboard();
   void refreshRelayerQuote();
@@ -1281,6 +1286,8 @@ async function refreshDashboard(): Promise<void> {
   }
   $("focus-notes").textContent = $("pool-notes").textContent ?? "n/a";
   $("focus-tvl").textContent = $("pool-tvl").textContent ?? "n/a";
+  rememberShaderAgentPoolStats(chain.id, $("pool-notes").textContent ?? "n/a", $("pool-tvl").textContent ?? "n/a");
+  publishShaderAgentPoolContext(state.chainId, state.assetPool);
 }
 
 async function refreshProbes(): Promise<void> {
