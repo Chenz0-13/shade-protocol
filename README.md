@@ -1,8 +1,34 @@
-# Shader Protocol
+<p align="center">
+  <img src="assets/shader-logo.png" alt="Shader Protocol" width="112" />
+</p>
+
+<h1 align="center">Shader Protocol</h1>
+
+<p align="center"><strong>Financial privacy with user-controlled disclosure.</strong></p>
+
+<p align="center">
+  Post-quantum shielded pools, hash-only Plonky3 STARK proofs, and hybrid X-Wing note delivery.<br />
+  Built for Ethereum and Robinhood Chain Testnet.
+</p>
+
+<p align="center">
+  <a href="https://shaderprotocol.xyz">Website</a> ·
+  <a href="website/docs/WHITEPAPER.md">Whitepaper</a> ·
+  <a href="website/docs/LITEPAPER.md">Litepaper</a> ·
+  <a href="https://x.com/ShaderProtocol">X (@ShaderProtocol)</a>
+</p>
+<p align="center">
+  <a href="docs/pq-pool-v2-contracts.md">Architecture</a> ·
+  <a href="website/docs/docs/security.md">Threat Model</a> ·
+  <a href="contracts/evm/src/pq/pool/ShadePoolV2.sol">Contracts</a> ·
+  <a href="SECURITY.md">Security</a>
+</p>
 
 The product name is Shader Protocol. Repository paths, the npm package `shade-protocol`, contract names such as `ShadePool`, and the `ShadeClient` SDK class are unchanged.
 
 > **Testnet only, unaudited.** Shader Protocol is experimental software for devnet and testnet only. It has not been audited. The Groth16 proving keys are a single-party development setup. No token is offered and there is no token sale. Do not point this software at mainnet.
+
+<p align="center"><img src="assets/shader-demo-infographic.png" alt="Shader Protocol end-to-end shielded transfer demo" width="100%" /></p>
 
 TypeScript SDK and Circom circuit for a shielded-note pool: Poseidon
 commitments, nullifiers, hybrid post-quantum note delivery (note format v3),
