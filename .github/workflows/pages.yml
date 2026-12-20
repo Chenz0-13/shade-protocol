@@ -68,6 +68,17 @@ jobs:
       - name: Build the testnet app
         run: npm run build:app
 
+      - name: Confirm the redesigned dApp is in the Pages artifact
+        run: |
+          set -euo pipefail
+          test -f website/app/index.html
+          test -d website/app/assets
+          grep -q "Shielded Pools" website/app/index.html
+          grep -q 'href="../"' website/app/index.html
+          test -f website/app/artifacts/shielded_transfer.wasm
+          test -f website/app/artifacts/shielded_transfer_final.zkey
+          test -f website/app/artifacts/verification_key.json
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
