@@ -1,0 +1,8 @@
+name = "shader-agent"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+SHADER_AGENT_API_BASE = "https://api.x.ai/v1"
+SHADER_AGENT_MODEL = "grok-3-mini"
+ALLOWED_ORIGINS = ""

@@ -84,6 +84,8 @@ tests/                unit and adversarial tests
 
 `app/` is the Shader testnet app: shield, private send, and withdraw. It is static and is published with the website. `npm run dev:app` serves it locally. `npm run build:app` writes `website/app/`. The Pages workflow also runs the dev-only circuit setup and copies the wasm and zkey into that build. Those keys are not a ceremony. A pool accepts a browser proof only when it was deployed from the same setup.
 
+The Shader Agent widget ships as `website/shader-agent-widget.js` on the marketing site and the dApp. It can be turned off with `VITE_SHADER_AGENT_ENABLED=false` or `?agent=off`. Live answers use the Cloudflare Worker in `workers/shader-agent/`. Without that proxy, the widget stays in local guide mode.
+
 ## Cryptography
 
 Notes are hash commitments:
