@@ -1,0 +1,18 @@
+{
+  "note": "Testnet only, unaudited. Hashes from contracts/evm/foundry.toml (solc 0.8.28, via_ir, optimizer 200).",
+  "sourcesSha256": {
+    "contracts/evm/src/pq/pool/PoolPoseidon2.sol": "b66182dbafbef3c5f5d8cc845d65be48ad4d793340a206a69f184b666d1c14cb",
+    "contracts/evm/src/pq/pool/PoolPoseidon2Code.sol": "c64ed75bb3d171975042458061658f6ff6743bc98cc361444d5a56db0a4584b0",
+    "contracts/evm/src/pq/pool/PoolStarkConsts.sol": "14f2771419b99ed28b5029483bf8056675be56138438ab9a1f00973fb0de1e5d"
+  },
+  "initBytecodeKeccak": {
+    "ShadePoolV2": "0x8cf1bc6f6c94638f58bbed6fb97842e1eaf9a482a05a4b26ce0520d910c0c81d",
+    "PoolStarkVerifier": "0xc44b9d739a3f5f205fc47f959d491ceca587991575a8fcef86cca43dbde00c63"
+  },
+  "stylus": {
+    "milestone1Record": "provers/pq-stylus-verifier/results/deploy-46630.json",
+    "milestone1WasmKeccak": "0x1e0a1a56e2d753aeadc50c5e1bd79e4f51ead6499af4ae10bdef3c0c4ad1bcdf",
+    "poolWasmPath": "provers/pq-pool-stylus/target/pq_pool_stylus.opt.wasm",
+    "poolWasmSha256": null
+  }
+}

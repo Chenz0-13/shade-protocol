@@ -27,6 +27,8 @@ interface MatchState {
 const ZERO_EXT = { recipientLo: 0n, recipientHi: 0n, relayerLo: 0n, relayerHi: 0n, poolLo: 0n, poolHi: 0n, chainDomain: 0n };
 
 /**
+ * Experimental R&D. Not part of the core audit target. See docs/architecture-tiers.md.
+ *
  * Operator matching engine (devnet).
  *
  * Orders are sealed to the operator view key and carry the order terms and the escrow note opening, but never

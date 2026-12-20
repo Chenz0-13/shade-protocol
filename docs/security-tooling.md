@@ -68,6 +68,10 @@ Aderyn 0.6.8 is built from the retained source archive (sha256 `2d4afdb52bae30f8
 
 The `1c1bba7` gate failed on `eth-send-unchecked-address` and stopped. The same SARIF already contained `internal-function-used-once`, `unused-error`, and `unused-state-variable`, so accepting only the first id would have failed the next run on the second.
 
+### Local run on pool-v2 liveness hardening (18 Dec 2026)
+
+Slither 0.11.6 with the repo config exited 0. No high or medium findings. New low and informational notes are the same classes already described: `timestamp` on the deposit TTL and exit windows, `calls-loop` on the existing payout loops (the deposit-bond refund uses the same stipend), and cyclomatic complexity on `_applyRecords`. Aderyn 0.6.8's gate passed with no new rule id. The deposit bond is stored as `uint256` and is not cast down.
+
 ### Local run on ERC-20 pool custody (17 Dec 2026)
 
 Slither 0.11.6 with the repo config exited 0. No high or medium findings. The new low and informational notes are

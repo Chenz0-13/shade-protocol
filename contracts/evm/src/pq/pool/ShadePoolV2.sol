@@ -27,16 +27,21 @@ import {PoolRecordHasher} from "./PoolRecordHasher.sol";
 ///   (below 2^28) into those units, so 6-decimal USDC and 18-decimal SHADR or ETH do not share a cap.
 ///   The exit bond is always native ETH, including on a token pool, and is not part of token liability.
 /// - Deposit queue: the circuit inserts cm_out = Poseidon2(note), so a commitment with no opening can never be
-///   proved. The owner can cancel for a full refund. Once a queued deposit is older than DEPOSIT_TTL, a batch
-///   refunds it when the next deposit record does not match, and anyone can refund an expired prefix. Later
-///   deposits are not stuck behind it. The pending queue is capped so one batch can skip a full prefix.
+///   proved. Occupying a slot requires an ETH deposit bond (MIN_DEPOSIT_BOND, governance may raise it). The owner
+///   can cancel for the note and that bond. Once a queued deposit is older than DEPOSIT_TTL, a batch refunds the
+///   note when the next deposit record does not match, and anyone can refund an expired prefix. The bond is then
+///   kept by the pool, and that address cannot queue again until depositNotBefore. A junk prefix cannot be
+///   refreshed in place. Later deposits are not stuck behind an expired prefix. The pending queue is capped so
+///   one batch can skip a full prefix.
 /// - Token rails: pulls and payouts accept a missing bool or a true bool, reject a false bool, and require the
 ///   pool's balance to change by exactly the declared amount and the recipient's balance to rise by that amount.
 ///   A shortfall against `tokenLiability` freezes token flows instead of paying one note with another's tokens.
+///   The deposit bond is native ETH on a token pool as well, and is not part of tokenLiability.
 /// - Solo escape hatch: batch submission is permissionless (a user can prove and submit a batch of one), and a
-///   bonded forced-inclusion queue makes aggregators include a requested nullifier or let the requester's solo
-///   batch through. The nullifier must be one the record encoding can store, and the bond cannot be zero. A
-///   canonical nullifier that is never spent can still pause batches for one hour; the bond is the price.
+///   bonded forced-inclusion queue makes aggregators include a requested nullifier or open a solo window. Only
+///   one request is live at a time. After an unfulfilled solo window, EXIT_REQUEST_COOLDOWN must elapse before
+///   another requestExit. submitBatch is not gated by that cooldown, so a user can still submit their own batch.
+///   The nullifier must be one the record encoding can store, and neither bond can be zero.
 contract ShadePoolV2 is Governed {
     uint256 internal constant P = 2130706433;
     uint256 public constant MAX_BATCH = 32;
@@ -54,6 +59,10 @@ contract ShadePoolV2 is Governed {
     uint256 public constant MAX_PENDING_DEPOSITS = 64;
     /// Floor for requestExit. The testnet deploy uses this value. Governance can raise it, not zero it.
     uint256 public constant MIN_EXIT_BOND = 0.00001 ether;
+    /// Floor for the ETH bond that occupies one deposit-queue slot. Governance can raise it, not zero it.
+    uint256 public constant MIN_DEPOSIT_BOND = 0.00001 ether;
+    /// After an unfulfilled exit's solo window, requestExit waits this long. Measured from the end of that window.
+    uint256 public constant EXIT_REQUEST_COOLDOWN = 12 hours;
     uint256 internal constant PAY_GAS = 50_000;
 
     uint256 public immutable unit;
@@ -72,6 +81,8 @@ contract ShadePoolV2 is Governed {
         uint96 amount;
         uint64 queuedAt;
         bool open;
+        /// ETH posted with this deposit. Returned on insert and on owner cancel. Kept on TTL expiry.
+        uint256 bond;
         bytes32 commitment;
     }
 
@@ -81,8 +92,13 @@ contract ShadePoolV2 is Governed {
     /// Failed exit-bond refunds on a token pool. Native pools use `owed` for every ETH payout.
     mapping(address => uint256) public owedEth;
     /// ERC-20 base units still owed: queued deposits, notes in the tree, and claimable token payouts.
-    /// Native pools leave this at 0. Exit-bond ETH is not included. A balance below this freezes token flows.
+    /// Native pools leave this at 0. Exit-bond ETH and deposit-bond ETH are not included. A balance below this
+    /// freezes token flows.
     uint256 public tokenLiability;
+    /// ETH required, on top of the note, to occupy a queue slot. Set to MIN_DEPOSIT_BOND in the constructor.
+    uint256 public depositBond;
+    /// Earliest time this address may queue another deposit. Set on cancel and on unopened expiry.
+    mapping(address => uint64) public depositNotBefore;
 
     uint256 public maxBatchItems;
     uint256 public epochWithdrawCap;
@@ -99,9 +115,13 @@ contract ShadePoolV2 is Governed {
     ExitRequest[] public exitRequests;
     uint256 public exitHead;
     uint256 public exitBond;
+    /// requestExit reverts while block.timestamp is below this. An unfulfilled expiry sets it. Inclusion clears it.
+    uint256 public nextExitAt;
 
     event VerifierSet(address indexed verifier);
     event CapsSet(uint256 maxBatchItems, uint256 epochWithdrawCap, uint256 tvlCap, uint256 exitBond);
+    event DepositBondSet(uint256 depositBond);
+    event DepositBondForfeited(uint256 indexed queueIndex, address indexed owner, uint256 bond);
     event Deposited(uint256 indexed queueIndex, address indexed owner, uint256 amount, bytes32 leafHash);
     event DepositCancelled(uint256 indexed queueIndex, address indexed owner, uint256 value);
     event DepositExpired(uint256 indexed queueIndex, address indexed owner, uint256 value);
@@ -128,6 +148,9 @@ contract ShadePoolV2 is Governed {
     error DepositClosed();
     error NotDepositOwner();
     error QueueFull();
+    error DepositCooldown();
+    error ExitPending();
+    error ExitCooldown();
     error WrongAsset();
     error EthNotAccepted();
     error FeeOnTransfer();
@@ -156,6 +179,7 @@ contract ShadePoolV2 is Governed {
         root = emptyRoot_;
         maxBatchItems = MAX_BATCH;
         exitBond = MIN_EXIT_BOND;
+        depositBond = MIN_DEPOSIT_BOND;
     }
 
     // ------------------------------------------------------------------ governance
@@ -181,28 +205,41 @@ contract ShadePoolV2 is Governed {
         emit CapsSet(maxBatchItems_, epochWithdrawCap_, tvlCap_, exitBond_);
     }
 
+    /// Raise the deposit-queue bond. Already queued deposits keep the bond they posted.
+    function setDepositBond(uint256 depositBond_) external onlyGoverned {
+        if (depositBond_ < MIN_DEPOSIT_BOND) revert BadCaps();
+        depositBond = depositBond_;
+        emit DepositBondSet(depositBond_);
+    }
+
     // ------------------------------------------------------------------ deposits
 
-    /// Queue a note commitment funded with native ETH. A later batch inserts it in queue order. The opening is
-    /// not published here; the circuit recomputes the commitment from the note, so this hash is not checked
-    /// until a proof opens it. Token pools reject this entrypoint.
+    /// Queue a note commitment funded with native ETH. `msg.value` is the note plus `depositBond`. A later batch
+    /// inserts it in queue order. The opening is not published here; the circuit recomputes the commitment from
+    /// the note, so this hash is not checked until a proof opens it. Token pools reject this entrypoint.
     function deposit(uint256[8] calldata cm) external payable {
         if (asset != address(0)) revert WrongAsset();
-        if (msg.value % unit != 0) revert BadValue();
-        uint256 amount = msg.value / unit;
+        uint256 bond = depositBond;
+        if (msg.value <= bond) revert BadValue();
+        uint256 noteValue = msg.value - bond;
+        if (noteValue % unit != 0) revert BadValue();
+        uint256 amount = noteValue / unit;
         if (amount == 0 || amount > MAX_VALUE) revert BadValue();
-        if (tvlCap != 0 && address(this).balance > tvlCap) revert OverCap();
-        _queue(cm, amount);
+        // The bond is not shielded value. Forfeited bonds left from earlier expiries still sit in the balance,
+        // the same way an expired exit bond does.
+        if (tvlCap != 0 && address(this).balance - bond > tvlCap) revert OverCap();
+        _queue(cm, amount, bond);
     }
 
     /// Queue a note commitment funded with this pool's ERC-20. `amount` is base units and must be an exact
-    /// multiple of `unit`. The token balance must rise by `amount`; fee-on-transfer and rebasing tokens revert.
+    /// multiple of `unit`. `msg.value` must be exactly `depositBond` (native ETH, not the shielded token).
+    /// The token balance must rise by `amount`; fee-on-transfer and rebasing tokens revert.
     // State is written before the pull. A reverting token undoes the queue write. The lock stops the token
     // from opening a second deposit in the callback. Slither does not treat that lock as a guard.
     // slither-disable-next-line reentrancy-benign,reentrancy-no-eth
     function depositToken(uint256[8] calldata cm, uint256 amount) external payable nonReentrant {
         if (asset == address(0)) revert WrongAsset();
-        if (msg.value != 0) revert EthNotAccepted();
+        if (msg.value != depositBond) revert EthNotAccepted();
         if (amount % unit != 0) revert BadValue();
         uint256 units = amount / unit;
         if (units == 0 || units > MAX_VALUE) revert BadValue();
@@ -210,7 +247,7 @@ contract ShadePoolV2 is Governed {
         if (before < tokenLiability) revert Insolvent();
         if (tvlCap != 0 && (amount > tvlCap || before > tvlCap - amount)) revert OverCap();
         tokenLiability += amount;
-        _queue(cm, units);
+        _queue(cm, units, msg.value);
         if (!_transferFrom(asset, msg.sender, address(this), amount)) revert TransferFailed();
         uint256 afterBal = _balanceOf(asset, address(this));
         if (afterBal < before || afterBal - before != amount) revert FeeOnTransfer();
@@ -218,8 +255,9 @@ contract ShadePoolV2 is Governed {
 
     /// `amount` is circuit units (base units divided by `unit`), which is what the record and the queue hash use.
     /// The bound is checked here, next to the uint96 store, so a caller cannot truncate a wider value.
-    function _queue(uint256[8] calldata cm, uint256 amount) internal {
+    function _queue(uint256[8] calldata cm, uint256 amount, uint256 bond) internal {
         if (amount == 0 || amount > MAX_VALUE) revert BadValue();
+        if (block.timestamp < depositNotBefore[msg.sender]) revert DepositCooldown();
         for (uint256 i = 0; i < 8; i++) {
             if (cm[i] >= P) revert BadValue();
         }
@@ -228,27 +266,36 @@ contract ShadePoolV2 is Governed {
         bytes32 h = keccak256(abi.encodePacked(cm, amount));
         depositQueue.push(
             QueuedDeposit({
-                owner: msg.sender, amount: uint96(amount), queuedAt: uint64(block.timestamp), open: true, commitment: h
+                owner: msg.sender,
+                amount: uint96(amount),
+                queuedAt: uint64(block.timestamp),
+                open: true,
+                bond: bond,
+                commitment: h
             })
         );
         emit Deposited(depositQueue.length - 1, msg.sender, amount, h);
     }
 
-    /// Owner takes their deposit back before a batch inserts it. Later deposits stay in place.
+    /// Owner takes their note and deposit bond back before a batch inserts it. Later deposits stay in place.
+    /// The address cannot queue again until this deposit's original TTL, so a cancel cannot refresh the slot.
     // The owed credit in _pay is the same guarded payout as submitBatch.
     // slither-disable-next-line reentrancy-eth
     function cancelDeposit(uint256 index) external nonReentrant {
         if (index < depositHead || index >= depositQueue.length || !depositQueue[index].open) revert DepositClosed();
         if (depositQueue[index].owner != msg.sender) revert NotDepositOwner();
-        (address owner, uint256 value) = _closeDeposit(index);
+        uint64 until = uint64(uint256(depositQueue[index].queuedAt) + DEPOSIT_TTL);
+        (address owner, uint256 value, uint256 bond) = _closeDeposit(index);
+        _armDepositCooldown(owner, until);
         _setHead(depositHead);
         emit DepositCancelled(index, owner, value);
         _pay(owner, value);
+        _refundBond(owner, bond);
     }
 
-    /// Refund up to maxCount expired deposits from the head and stop at the first deposit still inside DEPOSIT_TTL.
-    /// A deposit a proof can still open is left alone until that age, then either a batch inserts it or this returns
-    /// the wei to the address that queued it.
+    /// Refund up to maxCount expired notes from the head and stop at the first deposit still inside DEPOSIT_TTL.
+    /// The deposit bond is not returned. A deposit a proof can still open is left alone until that age, then either
+    /// a batch inserts it or this returns the note to the address that queued it.
     // The owed credit in _pay is the same guarded payout as submitBatch.
     // slither-disable-next-line reentrancy-eth
     function clearExpiredDeposits(uint256 maxCount) external nonReentrant {
@@ -258,6 +305,7 @@ contract ShadePoolV2 is Governed {
         uint256 n = 0;
         uint256 head = depositHead;
         uint256 end = depositQueue.length;
+        uint64 cooldownUntil = uint64(block.timestamp + DEPOSIT_TTL);
         while (n < maxCount && head < end) {
             QueuedDeposit storage d = depositQueue[head];
             if (!d.open) {
@@ -265,10 +313,12 @@ contract ShadePoolV2 is Governed {
                 continue;
             }
             if (block.timestamp < uint256(d.queuedAt) + DEPOSIT_TTL) break;
-            (address owner, uint256 value) = _closeDeposit(head);
+            (address owner, uint256 value, uint256 bond) = _closeDeposit(head);
+            _armDepositCooldown(owner, cooldownUntil);
             to[n] = owner;
             amt[n] = value;
             emit DepositExpired(head, owner, value);
+            if (bond != 0) emit DepositBondForfeited(head, owner, bond);
             n++;
             head++;
         }
@@ -285,12 +335,35 @@ contract ShadePoolV2 is Governed {
     // ------------------------------------------------------------------ forced inclusion (escape hatch)
 
     /// Bond a nullifier for forced inclusion. nf must be the uint256 form of four canonical KoalaBear limbs,
-    /// the same 16 bytes a spend record stores. Anything wider can never be marked used.
+    /// the same 16 bytes a spend record stores. Anything wider can never be marked used. A second request is
+    /// rejected while one is still inside its inclusion or solo window, and for EXIT_REQUEST_COOLDOWN after an
+    /// unfulfilled window ends. Submitting a batch does not wait on that cooldown.
     function requestExit(uint256 nf) external payable nonReentrant {
         if (msg.value != exitBond) revert BadValue();
         if (!_canonicalNullifier(nf)) revert BadNullifier();
+        _retireExpiredExits();
+        if (exitHead < exitRequests.length) revert ExitPending();
+        if (block.timestamp < nextExitAt) revert ExitCooldown();
         exitRequests.push(ExitRequest({nf: nf, requester: msg.sender, at: uint64(block.timestamp), bond: msg.value}));
         emit ExitRequested(exitRequests.length - 1, nf, msg.sender);
+    }
+
+    /// Drop head requests whose solo window has already ended. The bond stays here. This function does not send
+    /// ETH; a batch refunds a bond only when the nullifier was spent.
+    function _retireExpiredExits() internal {
+        while (exitHead < exitRequests.length) {
+            ExitRequest memory r = exitRequests[exitHead];
+            if (nullifierUsed[r.nf]) break;
+            uint256 soloEnd = uint256(r.at) + INCLUSION_WINDOW + SOLO_WINDOW;
+            if (block.timestamp <= soloEnd) break;
+            emit ExitClosed(exitHead, false);
+            exitHead++;
+            _armExitCooldown(soloEnd + EXIT_REQUEST_COOLDOWN);
+        }
+    }
+
+    function _armExitCooldown(uint256 until) internal {
+        if (until > nextExitAt) nextExitAt = until;
     }
 
     /// Record nullifiers are the 16 bytes after the flag: four big-endian u32 limbs, each < P.
@@ -363,6 +436,9 @@ contract ShadePoolV2 is Governed {
         address[] memory payTo = new address[](MAX_BATCH * 2 + MAX_PENDING_DEPOSITS);
         uint256[] memory payAmt = new uint256[](MAX_BATCH * 2 + MAX_PENDING_DEPOSITS);
         uint256 payCount = 0;
+        address[] memory bondTo = new address[](n);
+        uint256[] memory bondAmt = new uint256[](n);
+        uint256 bondCount = 0;
         for (uint256 j = 0; j < n; j++) {
             uint256 o = j * RECORD_BYTES;
             uint256 amount = uint32(bytes4(recs[o + 1:o + 5]));
@@ -382,15 +458,26 @@ contract ShadePoolV2 is Governed {
                         continue;
                     }
                     if (queued.commitment == expect) {
+                        address owner = queued.owner;
+                        uint256 locked = queued.bond;
                         queued.open = false;
+                        queued.bond = 0;
                         head++;
+                        if (locked != 0) {
+                            bondTo[bondCount] = owner;
+                            bondAmt[bondCount] = locked;
+                            bondCount++;
+                        }
                         break;
                     }
                     // A fresh deposit that this record does not open still blocks. An old one is refunded
                     // and the record is tried against the next queue entry, so a junk head cannot stall the rest.
+                    // The note comes back. The deposit bond stays, and that address cannot refill the slot yet.
                     if (block.timestamp < uint256(queued.queuedAt) + DEPOSIT_TTL) revert DepositMismatch(head);
-                    (address expiredOwner, uint256 expiredValue) = _closeDeposit(head);
+                    (address expiredOwner, uint256 expiredValue, uint256 expiredBond) = _closeDeposit(head);
+                    _armDepositCooldown(expiredOwner, uint64(block.timestamp + DEPOSIT_TTL));
                     emit DepositExpired(head, expiredOwner, expiredValue);
+                    if (expiredBond != 0) emit DepositBondForfeited(head, expiredOwner, expiredBond);
                     payTo[payCount] = expiredOwner;
                     payAmt[payCount] = expiredValue;
                     payCount++;
@@ -425,6 +512,9 @@ contract ShadePoolV2 is Governed {
         for (uint256 i = 0; i < payCount; i++) {
             _pay(payTo[i], payAmt[i]);
         }
+        for (uint256 i = 0; i < bondCount; i++) {
+            _refundBond(bondTo[i], bondAmt[i]);
+        }
     }
 
     /// Close satisfied or expired exit requests at the head of the queue; while the head request is overdue and
@@ -442,6 +532,7 @@ contract ShadePoolV2 is Governed {
                 refundAmt[refundCount] = r.bond;
                 refundCount++;
                 emit ExitClosed(h, true);
+                nextExitAt = 0;
                 h++;
                 continue;
             }
@@ -449,6 +540,7 @@ contract ShadePoolV2 is Governed {
             if (block.timestamp <= due) break;
             if (block.timestamp <= due + SOLO_WINDOW) revert ExitNotIncluded(r.nf);
             emit ExitClosed(h, false); // expired: bond stays in the pool
+            _armExitCooldown(due + SOLO_WINDOW + EXIT_REQUEST_COOLDOWN);
             h++;
         }
         exitHead = h;
@@ -464,13 +556,20 @@ contract ShadePoolV2 is Governed {
         depositHead = head;
     }
 
-    /// Clears the slot. The caller refunds `value` after every queue write in the transaction.
-    function _closeDeposit(uint256 index) internal returns (address owner, uint256 value) {
+    /// Clears the slot and returns the note value and the deposit bond. The caller refunds the note after every
+    /// queue write in the transaction. The bond is returned only on owner cancel and on insertion.
+    function _closeDeposit(uint256 index) internal returns (address owner, uint256 value, uint256 bond) {
         QueuedDeposit storage d = depositQueue[index];
         owner = d.owner;
         value = uint256(d.amount) * unit;
+        bond = d.bond;
         d.open = false;
         d.amount = 0;
+        d.bond = 0;
+    }
+
+    function _armDepositCooldown(address owner, uint64 until) internal {
+        if (until > depositNotBefore[owner]) depositNotBefore[owner] = until;
     }
 
     /// Pays this pool's asset. A failed send credits `owed` and leaves the funds here. Token sends have no

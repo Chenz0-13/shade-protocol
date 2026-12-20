@@ -18,8 +18,8 @@
   <a href="https://x.com/ShaderProtocol">X (@ShaderProtocol)</a>
 </p>
 <p align="center">
-  <a href="docs/pq-pool-v2-contracts.md">Architecture</a> ·
-  <a href="website/docs/docs/security.md">Threat Model</a> ·
+  <a href="docs/architecture-tiers.md">Architecture</a> ·
+  <a href="docs/threat-model-scorecard.md">Threat Model</a> ·
   <a href="contracts/evm/src/pq/pool/ShadePoolV2.sol">Contracts</a> ·
   <a href="SECURITY.md">Security</a>
 </p>
@@ -27,6 +27,8 @@
 The product name is Shader Protocol. Repository paths, the npm package `shade-protocol`, contract names such as `ShadePool`, and the `ShadeClient` SDK class are unchanged.
 
 > **Testnet only, unaudited.** Shader Protocol is experimental software for devnet and testnet only. It has not been audited. The Groth16 proving keys are a single-party development setup. No token is offered and there is no token sale. Do not point this software at mainnet.
+
+What a reviewer should read first is [docs/architecture-tiers.md](docs/architecture-tiers.md). Tier 1 is the post-quantum shielded core (`ShadePoolV2`, the Plonky3 verifier, note format v3, `ShaderPQGuard`). Tier 2 is experimental off-chain code (dark pool, payroll, agent allowances) and is not part of that audit. Tier 3 is the legacy Groth16 pools, also listed in [LEGACY.md](LEGACY.md). The public scorecard is [docs/threat-model-scorecard.md](docs/threat-model-scorecard.md).
 
 <p align="center"><img src="assets/shader-demo-infographic.png" alt="Shader Protocol end-to-end shielded transfer demo" width="100%" /></p>
 
@@ -43,6 +45,10 @@ proofs (Rust crates under `provers/`).
 - Whitepaper v1 (draft, 16 December 2026): [HTML](website/docs/whitepaper.html) · [PDF](website/docs/whitepaper.pdf) · [Markdown](website/docs/WHITEPAPER.md)
 - Technical docs index: [website/docs/index.html](website/docs/index.html)
 - Design notes: [docs/](docs/)
+- Architecture tiers: [docs/architecture-tiers.md](docs/architecture-tiers.md)
+- Threat-model scorecard: [docs/threat-model-scorecard.md](docs/threat-model-scorecard.md)
+- PQ governance hand-off (29 Dec 2026): [docs/pq-governance-handoff.md](docs/pq-governance-handoff.md)
+- Reproducible builds: [docs/reproducible-builds.md](docs/reproducible-builds.md)
 
 ## Testnet status (December 2026)
 
@@ -176,7 +182,7 @@ that can be swapped through the timelock, moving to STARKs.
 
 - **Note format v3.** X-Wing (ML-KEM-768 + X25519), HKDF-SHA-256, AES-256-GCM, with a detection tag instead of a curve stealth point. Older v1 addresses still get format 1.
 - **ShaderPQGuard.** Requires an ECDSA and an SLH-DSA-SHA2-128s signature over one EIP-712 digest. The SLH-DSA verifier is adapted from Mortise (MIT), with attribution kept. Status view: `0xb1521c3729626015FeCCEd11bf437a0BBcAA665f`.
-- **Pool v2.** Hash-only Poseidon2 commitments over KoalaBear, batched Plonky3 STARK (blowup 128, 22 queries, 28-bit grinding, about 105 bits estimated security), batch cap 32, per-pool caps, timelock-only verifier slot, solo-batch escape hatch. 248-bit Lamport one-time signatures (about 124-bit post-quantum).
+- **Pool v2.** Hash-only Poseidon2 commitments over KoalaBear, batched Plonky3 STARK (blowup 128, 22 queries, 28-bit grinding, about 105 bits estimated security), batch cap 32, per-pool caps, timelock-only verifier slot, solo-batch escape hatch. 248-bit Lamport one-time signatures (about 124-bit post-quantum). A queue slot costs an ETH deposit bond (kept if the deposit expires unopened). One `requestExit` is live at a time, and an unfulfilled solo window is followed by a 12-hour cooldown. `submitBatch` is not inside that cooldown. See `docs/pq-pool-v2-contracts.md`.
 - **Stylus verifier (planned).** About 202k gas per withdrawal at 32 items on a local Nitro node, against about 492k for Solidity. To be swapped in through the timelock once Stylus activations reopen.
 - **Ceremony.** A multi-party trusted-setup ceremony applies only to the Groth16 pools on Solana/NEAR. EVM pool v2 is a hash-only STARK and needs no trusted setup.
 - Solana and NEAR stay on Groth16 for now, labelled as not post-quantum.

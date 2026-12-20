@@ -38,7 +38,8 @@ if (process.argv[2] === "deploy") {
   const lines = readFileSync(dir + "/deposits.txt", "utf8").trim().split("\n");
   for (const l of lines) {
     const p = l.split(",");
-    await send({ to: pool, value: BigInt(p[8]) * 1000000000n, data: P.encodeFunctionData("deposit", [p.slice(0, 8).map(BigInt)]) });
+    const depositBond = BigInt(await provider.call({ to: pool, data: P.encodeFunctionData("depositBond") }));
+    await send({ to: pool, value: BigInt(p[8]) * 1000000000n + depositBond, data: P.encodeFunctionData("deposit", [p.slice(0, 8).map(BigInt)]) });
   }
   const hx = (f) => "0x" + readFileSync(f, "utf8").trim();
   res[k] = {};

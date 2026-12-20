@@ -45,8 +45,9 @@ passes `address(0)`.
 
 - `unit` scales a circuit amount (below 2^28) into the asset's base units. ETH keeps `unit = 1 gwei`. A
   6-decimal token and an 18-decimal token get their own unit, so a 1,000 USDC cap and a SHADR cap are not the
-  same integer. Epoch and TVL caps are in those base units. The exit bond stays native ETH on every pool,
-  including a token pool, and is not part of token liability.
+  same integer. Epoch and TVL caps are in those base units. The exit bond and the deposit-queue bond stay
+  native ETH on every pool, including a token pool, and are not part of token liability. `depositToken` reverts
+  `EthNotAccepted` unless `msg.value` is exactly `depositBond`.
 - Token pulls and payouts accept a missing return or a `true` bool, reject a `false` bool, a short return, or
   a revert, and require the pool balance to move by exactly the declared amount and the recipient balance to
   rise by that amount. A fee-on-transfer token reverts the batch. `tokenLiability` counts queued deposits,
@@ -56,19 +57,22 @@ passes `address(0)`.
   as the shielded token.
 - Native ETH, unit = 1 gwei per circuit unit (values < 2^28 units). `deposit` is the ETH entrypoint.
   `depositToken` is the ERC-20 entrypoint. Each reverts on the other kind of pool.
-- deposit(cm[8]) queues keccak(cm, amount) with the depositor and the time. Batches insert non-padding deposits
-  in queue order. The circuit sets the inserted commitment to Poseidon2(TAG_CM, value, rho, own). deposit()
-  publishes the commitment and not the opening, so a commitment nobody can open can never be proved. The owner
-  can cancelDeposit and take the full wei back before insertion. Once a queued deposit is DEPOSIT_TTL old
-  (1 day), submitBatch refunds it when the next deposit record does not match and tries the record against the
-  following entry. A deposit the proof does open is still inserted, including one older than the TTL.
-  clearExpiredDeposits refunds an expired prefix from the head and stops at the first deposit still inside the
-  TTL. The refund goes to the address that queued it (or to owed, then claim(), if that call fails). At most 64
-  deposits may sit ahead of the head, so one transaction can skip a full junk prefix. What remains: after a
-  refund the same attacker can queue junk again. Each wave delays later insertions by up to one day while that
-  junk is younger than the TTL. The note value comes back, so the cost is gas. clearExpiredDeposits also refunds
-  an honest deposit that has waited out the TTL without being inserted. Submitting the batch inserts those notes
-  instead of refunding them.
+- deposit(cm[8]) queues keccak(cm, amount) with the depositor and the time. `msg.value` is the note plus
+  `depositBond` (floor `MIN_DEPOSIT_BOND`, 0.00001 ether; `setDepositBond` is timelock-only and cannot go under
+  the floor). The constructor sets the floor, so the argument list is unchanged. Batches insert non-padding
+  deposits in queue order. The circuit sets the inserted commitment to Poseidon2(TAG_CM, value, rho, own).
+  deposit() publishes the commitment and not the opening, so a commitment nobody can open can never be proved.
+  The owner can cancelDeposit and take the note and the bond back before insertion. That address cannot queue
+  again until the deposit's original TTL, so a cancel cannot refresh the same slot. Once a queued deposit is
+  DEPOSIT_TTL old (1 day), submitBatch refunds the note when the next deposit record does not match and tries
+  the record against the following entry. The bond stays in the pool. A deposit the proof does open is still
+  inserted, including one older than the TTL, and its bond is returned. clearExpiredDeposits refunds an expired
+  note prefix from the head and stops at the first deposit still inside the TTL. The bond is not returned, and
+  that address cannot queue again for another TTL. The note refund goes to the address that queued it (or to
+  owed, then claim(), if that call fails). At most 64 deposits may sit ahead of the head, so one transaction
+  can skip a full junk prefix. A fresh address can still buy a slot. It cannot do it with the refunded dust,
+  and the same address cannot refill until the cooldown. An honest deposit that waited out the TTL is inserted
+  if the batch opens it, and otherwise the note comes back.
 - submitBatch(proof, newRoot[8], records, withdrawData) is permissionless. Checks: item count a power of two and
   <= maxBatchItems (<= 32), proof <= 120,000 bytes and proof log_n == 10 + log2(n), tree capacity, new root
   canonical, record chain recomputed (PoolRecordHasher, which also derives each withdrawal's ext from
@@ -86,18 +90,22 @@ passes `address(0)`.
   used: recordChain rejects it before the pool writes nullifierUsed. The wei paid is stored on that request, and
   a fulfilled request refunds that amount, so a later setCaps cannot pay the refund out of other people's
   deposits. Once a request is 1 hour old, batches that do not spend it revert for the next hour, then an
-  unfulfilled request expires and its bond stays in the pool. What remains: a canonical 4-limb nullifier that is
-  never spent, including one that will never be a real note, can still pause every batch for that solo hour.
-  Requests spaced an hour apart still chain those pauses. Each one costs at least 0.00001 ether, and the bond is
-  forfeited if the request expires. Rejecting impossible nullifiers and keeping a non-zero bond does not remove
-  that delay. Governance can raise the bond; it cannot set it back to zero.
+  unfulfilled request expires and its bond stays in the pool. A second requestExit is rejected while one
+  request is still inside its inclusion or solo window (`ExitPending`), and for `EXIT_REQUEST_COOLDOWN`
+  (12 hours) after that solo window ends (`ExitCooldown`). The cooldown is measured from the end of the window,
+  not from the moment someone notices it. A fulfilled request clears it. submitBatch is not gated by the
+  cooldown, so a user can still submit their own batch in that gap. Solo windows cannot be placed back to back.
+  One unfulfilled request can still pause other batches for its single solo hour. That hour costs at least
+  0.00001 ether, and the bond is forfeited if the request expires. Governance can raise the exit bond; it
+  cannot set it back to zero.
 
-Forge: 8 verifier tests, 1 Poseidon2 vector test, 22 native-ETH pool tests (end to end with real proofs, solo
+Forge: 8 verifier tests, 1 Poseidon2 vector test, 23 native-ETH pool tests (end to end with real proofs, solo
 batch, double spend stopped only by the nullifier set, replay, deposit queue, recipient/fee binding, shape
 checks, value checks, timelock-only verifier swap, caps, epoch cap, claimable payouts, escape hatch, chain
 matches the circuit, owner-cancel and TTL refund of a junk deposit, a deposit older than the TTL still inserts
 when the proof opens it, queue cap, exit-bond floor, impossible nullifiers rejected, posted bond is what a
-fulfilled exit refunds, token entrypoints rejected). 10 ERC-20 proof tests reuse those fixtures at the same
+fulfilled exit refunds, token entrypoints rejected, junk refresh rejected and the deposit bond forfeited on
+expiry). 10 ERC-20 proof tests reuse those fixtures at the same
 pool address with a 6-decimal token: deposit and withdraw pay the token, a withdrawal proof funded on a second
 pool cannot drain it, a deposit proof inserts on a second pool only after that pool was paid in its own asset,
 solo batch, owner cancel, TTL refund, epoch and TVL caps in token units, claimable failed payout, fee-on-transfer

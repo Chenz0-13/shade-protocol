@@ -90,7 +90,8 @@ if (mode === "deploy") {
     const p = lines[i].split(",");
     const cm = p.slice(0, 8).map(BigInt);
     const value = BigInt(p[8]) * UNIT;
-    await step("deposit" + i, () => send("deposit" + i, { to: P.target, value, data: P.interface.encodeFunctionData("deposit", [cm]) }));
+    const depositBond = await P.depositBond();
+    await step("deposit" + i, () => send("deposit" + i, { to: P.target, value: value + depositBond, data: P.interface.encodeFunctionData("deposit", [cm]) }));
   }
   const hx = (f) => { const s = readFileSync(f, "utf8").trim(); return "0x" + s; };
   for (const k of [1, 2]) {

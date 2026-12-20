@@ -1,3 +1,6 @@
+//! LEGACY / DEPRECATED. Single-party Groth16 devnet pool. Not the core audit target.
+//! See LEGACY.md and docs/architecture-tiers.md. Testnet only, unaudited.
+//!
 //! Devnet Shade pool.
 //!
 //! The Groth16 verifying key is a single-party setup (`insecure-test-setup`).

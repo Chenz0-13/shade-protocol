@@ -209,7 +209,7 @@ contract ShadePoolV2Erc20Test is Test {
         token.mint(address(this), total);
         token.approve(POOL, total);
         for (uint256 i = 0; i < n; i++) {
-            pool.depositToken(cms[i], values[i]);
+            pool.depositToken{value: pool.depositBond()}(cms[i], values[i]);
         }
     }
 
@@ -224,7 +224,7 @@ contract ShadePoolV2Erc20Test is Test {
             }
             uint256 v = vm.parseUint(p[8]) * UNIT;
             total += v;
-            ethPool.deposit{value: v}(cm);
+            ethPool.deposit{value: v + ethPool.depositBond()}(cm);
         }
     }
 
@@ -248,7 +248,7 @@ contract ShadePoolV2Erc20Test is Test {
         uint256 total = depositAll("pool2");
         assertEq(pool.tokenLiability(), total);
         assertEq(token.balanceOf(POOL), total);
-        assertEq(address(pool).balance, 0);
+        assertEq(address(pool).balance, 2 * pool.depositBond());
         submit(batch("pool2", 1));
         assertEq(pool.leafCount(), 2);
         assertEq(pool.pendingDeposits(), 0);
@@ -315,11 +315,13 @@ contract ShadePoolV2Erc20Test is Test {
     function test_owner_cancel_refunds_token_and_unblocks_batch() public {
         address att = address(0xbad);
         token.mint(att, UNIT);
+        uint256 bond = pool.depositBond();
+        vm.deal(att, bond);
         vm.startPrank(att);
         token.approve(POOL, UNIT);
         uint256[8] memory junk;
         junk[0] = 12345;
-        pool.depositToken(junk, UNIT);
+        pool.depositToken{value: bond}(junk, UNIT);
         vm.stopPrank();
         uint256 mid = token.balanceOf(att);
         depositAll("pool2");
@@ -331,7 +333,7 @@ contract ShadePoolV2Erc20Test is Test {
         vm.prank(att);
         pool.cancelDeposit(0);
         assertEq(token.balanceOf(att), mid + UNIT);
-        assertEq(att.balance, 0);
+        assertEq(att.balance, bond);
         assertEq(pool.pendingDeposits(), 2);
         submit(b1);
         submit(batch("pool2", 2));
@@ -343,11 +345,13 @@ contract ShadePoolV2Erc20Test is Test {
     function test_expired_token_deposit_is_refunded_and_notes_insert() public {
         address att = address(0xbad);
         token.mint(att, UNIT);
+        uint256 bond = pool.depositBond();
+        vm.deal(att, bond);
         vm.startPrank(att);
         token.approve(POOL, UNIT);
         uint256[8] memory junk;
         junk[0] = 12345;
-        pool.depositToken(junk, UNIT);
+        pool.depositToken{value: bond}(junk, UNIT);
         vm.stopPrank();
         uint256 mid = token.balanceOf(att);
         uint256 total = depositAll("pool2");
@@ -363,7 +367,7 @@ contract ShadePoolV2Erc20Test is Test {
         assertEq(pool.tokenLiability(), total);
         submit(batch("pool2", 2));
         assertEq(token.balanceOf(POOL), 0);
-        assertEq(address(pool).balance, 0);
+        assertEq(address(pool).balance, bond);
     }
 
     function test_epoch_cap_is_token_base_units() public {
@@ -384,22 +388,23 @@ contract ShadePoolV2Erc20Test is Test {
     }
 
     function test_tvl_cap_ignores_eth_and_counts_token_balance() public {
-        uint256 bond = pool.MIN_EXIT_BOND();
+        uint256 exitBond = pool.MIN_EXIT_BOND();
         vm.prank(TIMELOCK);
-        pool.setCaps(32, 0, 60000 * UNIT, bond);
+        pool.setCaps(32, 0, 60000 * UNIT, exitBond);
         token.mint(address(this), 60000 * UNIT + UNIT);
         token.approve(POOL, 60000 * UNIT + UNIT);
         uint256[8] memory cm;
         cm[0] = 4;
-        pool.depositToken(cm, 60000 * UNIT);
+        uint256 bond = pool.depositBond();
+        pool.depositToken{value: bond}(cm, 60000 * UNIT);
         vm.expectRevert(ShadePoolV2.OverCap.selector);
-        pool.depositToken(cm, UNIT);
+        pool.depositToken{value: bond}(cm, UNIT);
         vm.deal(address(this), 1 ether);
         vm.expectRevert(ShadePoolV2.WrongAsset.selector);
         pool.deposit{value: 1 ether}(cm);
         vm.expectRevert(ShadePoolV2.EthNotAccepted.selector);
         pool.depositToken{value: 1}(cm, UNIT);
-        assertEq(address(pool).balance, 0);
+        assertEq(address(pool).balance, bond);
         assertEq(token.balanceOf(POOL), 60000 * UNIT);
     }
 
@@ -453,6 +458,9 @@ contract ShadePoolV2Erc20Test is Test {
         pool.requestExit(123);
         vm.prank(requester);
         pool.requestExit{value: 0.001 ether}(123);
+        vm.prank(requester);
+        vm.expectRevert(ShadePoolV2.ExitPending.selector);
+        pool.requestExit{value: 0.001 ether}(123);
         vm.warp(block.timestamp + 1 hours + 1);
         B memory b1 = batch("pool2", 1);
         vm.expectRevert(abi.encodeWithSelector(ShadePoolV2.ExitNotIncluded.selector, 123));
@@ -461,6 +469,10 @@ contract ShadePoolV2Erc20Test is Test {
         submit(b1);
         B memory b2 = batch("pool2", 2);
         uint256 nf = uint256(uint128(bytes16(this.slice(b2.recs, 5, 21))));
+        vm.prank(requester);
+        vm.expectRevert(ShadePoolV2.ExitCooldown.selector);
+        pool.requestExit{value: 0.001 ether}(nf);
+        vm.warp(pool.nextExitAt());
         vm.prank(requester);
         pool.requestExit{value: 0.001 ether}(nf);
         vm.etch(requester, hex"60006000fd");
@@ -481,6 +493,8 @@ contract ShadePoolV2Erc20Test is Test {
         vm.expectRevert(ShadePoolV2.NothingOwed.selector);
         pool.claim();
     }
+
+    receive() external payable {}
 }
 
 /// @notice Deposits, refunds, caps and adversarial tokens. No STARK proof. Testnet only, unaudited.
@@ -502,10 +516,12 @@ contract ShadePoolV2Erc20AttackTest is Test {
 
     function _fund(ShadePoolV2 pool, ConfigurableErc20 token, address who, uint256 base) internal {
         token.mint(who, base);
+        uint256 bond = pool.depositBond();
+        if (who.balance < bond) vm.deal(who, bond);
         vm.startPrank(who);
         token.approve(address(pool), type(uint256).max);
         uint256 before = pool.pendingDeposits();
-        pool.depositToken(_cm(), base);
+        pool.depositToken{value: bond}(_cm(), base);
         vm.stopPrank();
         assertEq(pool.pendingDeposits(), before + 1);
     }
@@ -529,8 +545,9 @@ contract ShadePoolV2Erc20AttackTest is Test {
         token.mint(address(this), 100 * USDC_UNIT);
         token.approve(address(pool), type(uint256).max);
         uint256 before = token.balanceOf(address(this));
+        uint256 bond = pool.depositBond();
         vm.expectRevert(ShadePoolV2.FeeOnTransfer.selector);
-        pool.depositToken(_cm(), 100 * USDC_UNIT);
+        pool.depositToken{value: bond}(_cm(), 100 * USDC_UNIT);
         assertEq(pool.pendingDeposits(), 0);
         assertEq(pool.tokenLiability(), 0);
         assertEq(token.balanceOf(address(pool)), 0);
@@ -542,9 +559,10 @@ contract ShadePoolV2Erc20AttackTest is Test {
         ShadePoolV2 pool = _pool(address(token), USDC_UNIT);
         token.configure(2, true, 0, false, address(0));
         uint256 amount = 25 * USDC_UNIT;
+        uint256 bond = pool.depositBond();
         token.mint(address(this), amount);
         token.approve(address(pool), amount);
-        pool.depositToken(_cm(), amount);
+        pool.depositToken{value: bond}(_cm(), amount);
         assertEq(pool.tokenLiability(), amount);
         pool.cancelDeposit(0);
         assertEq(token.balanceOf(address(this)), amount);
@@ -553,7 +571,8 @@ contract ShadePoolV2Erc20AttackTest is Test {
         token.configure(4, true, 0, false, address(0));
         token.mint(address(this), amount);
         token.approve(address(pool), amount);
-        pool.depositToken(_cm(), amount);
+        vm.warp(pool.depositNotBefore(address(this)));
+        pool.depositToken{value: bond}(_cm(), amount);
         pool.cancelDeposit(1);
         assertEq(token.balanceOf(address(this)), amount * 2);
         assertEq(pool.pendingDeposits(), 0);
@@ -564,15 +583,16 @@ contract ShadePoolV2Erc20AttackTest is Test {
         ShadePoolV2 pool = _pool(address(token), USDC_UNIT);
         token.mint(address(this), 2 * USDC_UNIT);
         token.approve(address(pool), type(uint256).max);
+        uint256 bond = pool.depositBond();
         token.configure(3, true, 0, false, address(0));
         vm.expectRevert(ShadePoolV2.TransferFailed.selector);
-        pool.depositToken(_cm(), USDC_UNIT);
+        pool.depositToken{value: bond}(_cm(), USDC_UNIT);
         token.configure(1, false, 0, false, address(0));
         vm.expectRevert(ShadePoolV2.TransferFailed.selector);
-        pool.depositToken(_cm(), USDC_UNIT);
+        pool.depositToken{value: bond}(_cm(), USDC_UNIT);
         token.configure(1, true, 0, false, address(0));
         vm.expectRevert(ShadePoolV2.TransferFailed.selector);
-        pool.depositToken(_cm(), USDC_UNIT);
+        pool.depositToken{value: bond}(_cm(), USDC_UNIT);
         assertEq(pool.pendingDeposits(), 0);
         assertEq(token.balanceOf(address(pool)), 0);
         assertEq(token.balanceOf(address(this)), 2 * USDC_UNIT);
@@ -629,7 +649,7 @@ contract ShadePoolV2Erc20AttackTest is Test {
         uint256[8] memory again;
         again[0] = 99;
         token.setReenter(address(pool), abi.encodeCall(ShadePoolV2.depositToken, (again, amount)), 0);
-        pool.depositToken(_cm(), amount);
+        pool.depositToken{value: pool.depositBond()}(_cm(), amount);
         assertFalse(token.reenterOk());
         assertEq(bytes4(token.reenterRet()), ShadePoolV2.Reentrancy.selector);
         assertEq(pool.pendingDeposits(), 1);
@@ -645,11 +665,11 @@ contract ShadePoolV2Erc20AttackTest is Test {
         );
         token.mint(address(this), amount);
         token.approve(address(pool2), type(uint256).max);
-        pool2.depositToken(_cm(), amount);
+        pool2.depositToken{value: pool2.depositBond()}(_cm(), amount);
         assertFalse(token.reenterOk());
         assertEq(bytes4(token.reenterRet()), ShadePoolV2.Reentrancy.selector);
         assertEq(pool2.pendingDeposits(), 1);
-        assertEq(address(pool2).balance, 0);
+        assertEq(address(pool2).balance, pool2.depositBond());
     }
 
     function test_usdc_and_shadr_caps_do_not_cross() public {
@@ -669,12 +689,13 @@ contract ShadePoolV2Erc20AttackTest is Test {
         uint256 ethBefore = alice.balance;
         _fund(usdcPool, usdc, alice, 1_000e6);
         usdc.mint(alice, USDC_UNIT);
+        uint256 again = usdcPool.depositBond();
         vm.startPrank(alice);
         usdc.approve(address(usdcPool), type(uint256).max);
         uint256[8] memory extra;
         extra[0] = 500;
         vm.expectRevert(ShadePoolV2.OverCap.selector);
-        usdcPool.depositToken(extra, USDC_UNIT);
+        usdcPool.depositToken{value: again}(extra, USDC_UNIT);
         vm.stopPrank();
 
         _fund(shadrPool, shadr, alice, 2_000e18);
@@ -685,7 +706,8 @@ contract ShadePoolV2Erc20AttackTest is Test {
 
         vm.prank(alice);
         usdcPool.cancelDeposit(0);
-        assertEq(alice.balance, ethBefore);
+        // The USDC bond came back. The SHADR deposit is still queued, so its bond is still in that pool.
+        assertEq(alice.balance, ethBefore - shadrPool.depositBond());
         assertEq(usdc.balanceOf(alice), 1_000e6 + USDC_UNIT);
         assertEq(shadr.balanceOf(alice), 0);
         assertEq(usdcPool.tokenLiability(), 0);
@@ -694,10 +716,11 @@ contract ShadePoolV2Erc20AttackTest is Test {
         // A SHADR balance cannot fund the USDC pool. The pool pulls only its own token.
         address bob = address(0xb0b);
         shadr.mint(bob, 10e18);
+        vm.deal(bob, again);
         vm.startPrank(bob);
         shadr.approve(address(usdcPool), type(uint256).max);
         vm.expectRevert(ShadePoolV2.TransferFailed.selector);
-        usdcPool.depositToken(extra, USDC_UNIT);
+        usdcPool.depositToken{value: again}(extra, USDC_UNIT);
         vm.stopPrank();
         assertEq(shadr.balanceOf(bob), 10e18);
         assertEq(shadr.balanceOf(address(usdcPool)), 0);
@@ -714,21 +737,23 @@ contract ShadePoolV2Erc20AttackTest is Test {
         ShadePoolV2 pool = _pool(address(token), 1);
         token.mint(address(this), 70);
         token.approve(address(pool), type(uint256).max);
+        uint256 bond = pool.depositBond();
         for (uint256 i = 0; i < pool.MAX_PENDING_DEPOSITS(); i++) {
-            pool.depositToken(_cm(), 1);
+            pool.depositToken{value: bond}(_cm(), 1);
         }
         vm.expectRevert(ShadePoolV2.QueueFull.selector);
-        pool.depositToken(_cm(), 1);
+        pool.depositToken{value: bond}(_cm(), 1);
         assertEq(pool.pendingDeposits(), 64);
         vm.warp(block.timestamp + pool.DEPOSIT_TTL());
         pool.clearExpiredDeposits(100);
         assertEq(pool.pendingDeposits(), 0);
         assertEq(pool.tokenLiability(), 0);
 
-        pool.depositToken(_cm(), 1);
+        vm.warp(pool.depositNotBefore(address(this)));
+        pool.depositToken{value: bond}(_cm(), 1);
         vm.warp(block.timestamp + pool.DEPOSIT_TTL());
         uint256 freshBefore = token.balanceOf(address(this));
-        pool.depositToken(_cm(), 1);
+        pool.depositToken{value: bond}(_cm(), 1);
         uint256 held = token.balanceOf(address(this));
         pool.clearExpiredDeposits(10);
         assertEq(pool.pendingDeposits(), 1);
@@ -742,18 +767,20 @@ contract ShadePoolV2Erc20AttackTest is Test {
         assertEq(pool.pendingDeposits(), 0);
         assertEq(pool.tokenLiability(), 0);
 
-        uint256 bond = pool.MIN_EXIT_BOND();
+        uint256 exitBond = pool.MIN_EXIT_BOND();
         uint256 p = 2130706433;
         vm.expectRevert(ShadePoolV2.BadNullifier.selector);
-        pool.requestExit{value: bond}(1 << 128);
+        pool.requestExit{value: exitBond}(1 << 128);
         vm.expectRevert(ShadePoolV2.BadValue.selector);
-        pool.requestExit{value: bond - 1}((p - 1) << 96);
-        pool.requestExit{value: bond}((p - 1) << 96);
-        assertEq(address(pool).balance, bond);
+        pool.requestExit{value: exitBond - 1}((p - 1) << 96);
+        pool.requestExit{value: exitBond}((p - 1) << 96);
+        // 64 expired slots plus the one cleared after the cooldown, and the exit bond just posted.
+        // The fresh deposit's bond was returned by cancelDeposit.
+        assertEq(address(pool).balance, 65 * bond + exitBond);
         assertEq(pool.tokenLiability(), 0);
         vm.prank(TIMELOCK);
         vm.expectRevert(ShadePoolV2.BadCaps.selector);
-        pool.setCaps(32, 0, 0, bond - 1);
+        pool.setCaps(32, 0, 0, exitBond - 1);
     }
 
     function test_donation_counts_toward_tvl_not_liability_and_rebase_freezes() public {
@@ -767,8 +794,9 @@ contract ShadePoolV2Erc20AttackTest is Test {
         assertEq(pool.tokenLiability(), USDC_UNIT);
         assertEq(token.balanceOf(address(pool)), 2 * USDC_UNIT);
         token.mint(address(this), USDC_UNIT);
+        uint256 noteBond = pool.depositBond();
         vm.expectRevert(ShadePoolV2.OverCap.selector);
-        pool.depositToken(_cm(), USDC_UNIT);
+        pool.depositToken{value: noteBond}(_cm(), USDC_UNIT);
 
         // Slash the donation and one extra base unit so the real balance drops below liability.
         token.slash(address(pool), USDC_UNIT + 1);
@@ -793,8 +821,8 @@ contract ShadePoolV2Erc20AttackTest is Test {
         assertEq(address(tokenPool).balance, 0);
         vm.expectRevert(ShadePoolV2.WrongAsset.selector);
         ethPool.depositToken(cm, 1 gwei);
-        ethPool.deposit{value: 1 gwei}(cm);
-        assertEq(address(ethPool).balance, 1 gwei);
+        ethPool.deposit{value: 1 gwei + ethPool.depositBond()}(cm);
+        assertEq(address(ethPool).balance, 1 gwei + ethPool.depositBond());
         assertEq(ethPool.tokenLiability(), 0);
         ethPool.cancelDeposit(0);
         assertEq(address(ethPool).balance, 0);

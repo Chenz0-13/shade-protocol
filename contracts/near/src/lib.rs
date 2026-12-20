@@ -6,6 +6,8 @@ use shade_crypto::{
 };
 use std::str::FromStr;
 
+/// LEGACY / DEPRECATED. Single-party Groth16 pool. Not the core audit target.
+/// See LEGACY.md and docs/architecture-tiers.md. Testnet only, unaudited.
 /// External-data domain for NEAR testnet. Not an EVM chain id.
 const NEAR_EXT_DOMAIN: u64 = 1002;
 
