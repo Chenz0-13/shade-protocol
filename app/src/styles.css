@@ -145,14 +145,6 @@ h2{margin:0 0 8px;color:var(--ink);font:600 13px/1.2 var(--sans);letter-spacing:
     linear-gradient(to top, rgba(7,8,10,.92) 0%, rgba(7,8,10,.28) 28%, transparent 52%),
     linear-gradient(to right, rgba(7,8,10,.35), transparent 18%, transparent 82%, rgba(7,8,10,.4));
 }
-.wizard-hero{
-  position:relative;z-index:1;width:min(100%,240px);height:auto;
-  border:0;border-radius:0;background:transparent;
-  object-fit:cover;object-position:center 12%;
-  mix-blend-mode:lighten;
-  mask-image:radial-gradient(ellipse 78% 88% at 50% 42%, #000 58%, transparent 100%);
-  -webkit-mask-image:radial-gradient(ellipse 78% 88% at 50% 42%, #000 58%, transparent 100%);
-}
 .quick-picks{display:grid;gap:10px}
 .quick-pick,.pool-card-item{
   display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;
@@ -253,7 +245,6 @@ footer{margin-left:var(--rail-w);padding:8px 22px 28px;color:var(--dim);font-siz
   .mobile-console-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
   .mobile-console-links .btn{min-height:44px;width:100%}
   .probes,.chains{grid-template-columns:1fr}
-  .wizard-hero{width:min(52%,140px)}
   .hero-asset,.pool-grid,.features,.workspace{grid-template-columns:1fr}
   .hero-asset{min-height:0}
   .arch{min-height:128px;order:-1}
