@@ -66,17 +66,13 @@
       <button class="pill" id="chain-pill" type="button">Chain</button>
       <span class="net-top" id="relayer-pill">Relayer idle</span>
       <span class="pill quiet" id="wallet-pill">No wallet</span>
-      <button class="action primary" id="connect-evm" type="button">Connect wallet</button>
+      <button class="action primary" id="connect-evm" type="button">
+        <span class="connect-full">Connect wallet</span>
+        <span class="connect-short">Connect</span>
+      </button>
       <span class="testnet-pill">Testnet</span>
     </div>
   </div>
-  <nav id="app-views" aria-label="Shader app">
-    <button type="button" data-view="home">Pools</button>
-    <button type="button" data-view="shield">Deposit</button>
-    <button type="button" data-view="notes">Notes</button>
-    <button type="button" data-view="keys">Keys</button>
-    <button type="button" data-view="relayer">Relayer</button>
-  </nav>
 </header>
 <main id="main">
   <section id="view-pools" class="room" aria-labelledby="pools-title">
@@ -101,7 +97,7 @@
             <span id="focus-venue">Testnet</span>
           </div>
           <div class="focus-name">
-            <div id="focus-symbols" class="ticker-medallion" aria-hidden="true">ETH</div>
+            <div id="focus-symbols" class="ticker-medallion" aria-hidden="true"></div>
             <h2 id="focus-name">ETH</h2>
           </div>
           <p id="focus-desc">Native testnet coins enter this pool as private notes. Amounts stay off the public record until you withdraw.</p>
@@ -116,7 +112,9 @@
           </div>
         </div>
         <figure class="arch" aria-hidden="true">
+          <img class="valhalla-backdrop" src="./valhalla-backdrop.jpg" alt="" width="1280" height="720">
           <img class="wizard-hero wizard-mark" src="../assets/wizard.png" alt="" width="280" height="400">
+          <span class="arch-vignette"></span>
         </figure>
       </article>
       <div id="quick-picks" class="quick-picks" role="group" aria-label="Featured shielded pools"></div>
@@ -146,6 +144,7 @@
         <h1 id="console-title">Deposit</h1>
       </div>
       <div class="network">
+        <span id="console-mark" class="ticker-medallion compact" aria-hidden="true"></span>
         <span id="console-ticker" class="ticker-chip">ETH</span>
       </div>
     </div>
@@ -211,6 +210,9 @@
         </section>
         <p id="status" class="status" role="status"></p>
         <p id="result" class="status"></p>
+        <div class="mobile-console-links">
+          <button class="btn line" id="open-relayer" type="button">Relayer</button>
+        </div>
       </section>
 
       <section class="card wizard" id="wizard">
@@ -245,6 +247,9 @@
   <section class="card room" id="panel-notes" role="tabpanel" hidden>
     <h2>Notes</h2>
     <p class="hint" id="vault-meta">Notes are encrypted in this browser. Unlock them with a wallet signature.</p>
+    <div class="mobile-console-links">
+      <button class="btn line" id="open-keys" type="button">Viewing keys</button>
+    </div>
     <div class="row">
       <button class="btn line" id="connect-solana" type="button">Connect Solana</button>
       <button class="btn line" id="unlock" type="button">Unlock notes</button>
@@ -291,6 +296,28 @@
 <footer>
   <p>Testnet only, unaudited. Play money. No token is offered. Shader Protocol is not a partner of any chain named here. Proofs use a single-party development setup. A pool accepts a proof only when it was deployed with that same setup.</p>
 </footer>
+<nav id="mobile-nav" aria-label="Shader app">
+  <button type="button" data-view="home" aria-current="page">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M12 1 1 7v1.5h22V7zM3 10h3v8H3zm5 0h3v8H8zm5 0h3v8h-3zm5 0h3v8h-3zM2 19.5h20V22H2z"/></svg>
+    <span>Pools</span>
+  </button>
+  <button type="button" data-view="shield">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+    <span>Deposit</span>
+  </button>
+  <button type="button" data-view="send">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12h12m0 0-4-4m4 4-4 4M20 5v14"/></svg>
+    <span>Send</span>
+  </button>
+  <button type="button" data-view="withdraw">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 21V9m0 0 4 4m-4-4-4 4M5 5h14"/></svg>
+    <span>Withdraw</span>
+  </button>
+  <button type="button" data-view="notes">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+    <span>Notes</span>
+  </button>
+</nav>
 <div id="onboarding" class="modal" hidden>
   <div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
     <p class="banner tight">Testnet only, unaudited.</p>
