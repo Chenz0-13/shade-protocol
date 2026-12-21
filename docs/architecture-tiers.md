@@ -30,6 +30,16 @@ These are off-chain helpers. They are not custody for the shielded core, and the
 | Payroll helper | `src/core/payroll/batch.ts` | Builds one stealth note per payee in the client. No payroll contract. |
 | Agent allowances | `src/core/agent/allowance.ts` | Binds a spend to a payee hash and keeps the remainder as change. No on-chain allowance verifier. The on-chain verifier is later work, not this tree. |
 
+### Shielded Crypto Options (`BTC`, `ETH`, `SOL`, `AVAX`)
+
+Testnet only, unaudited. This Experimental R&D track studies financial privacy for fully collateralized, cash-settled crypto option spreads on `BTC`, `ETH`, `SOL`, and `AVAX`, with user-controlled disclosure. It is not part of the Core `ShadePoolV2` audit scope. Core `ShadePoolV2`, the Plonky3 verifier, note format v3, and `ShaderPQGuard` remain the Tier 1 audit target. Options contracts stay in `experimental/options/` and do not change `ShadePoolV2.sol`.
+
+| Piece | Where | Limit, stated plainly |
+| --- | --- | --- |
+| Shielded Crypto Options spec | `docs/experimental/shielded-options-spec.md` | Design only. Testnet only, unaudited. |
+| `OptionMarketRegistry` | `experimental/options/src/OptionMarketRegistry.sol` | Job 2 scaffold. Dual-oracle expiry settlement for `BTC`, `ETH`, `SOL`, and `AVAX`. Isolated from Core `ShadePoolV2`. |
+| Options interfaces | `experimental/options/src/interfaces/` | `IOptionMarketRegistry`, `IShadeOptionsVault`, `IShadeOptionsPool`. Vault, pool, circuit, relayer, and console are later jobs. |
+
 ## Tier 3 — Legacy / deprecated
 
 Single-party Groth16 devnet and testnet pools. Not post-quantum. Listed in [LEGACY.md](../LEGACY.md).

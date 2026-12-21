@@ -30,6 +30,12 @@ The product name is Shader Protocol. Repository paths, the npm package `shade-pr
 
 What a reviewer should read first is [docs/architecture-tiers.md](docs/architecture-tiers.md). Tier 1 is the post-quantum shielded core (`ShadePoolV2`, the Plonky3 verifier, note format v3, `ShaderPQGuard`). Tier 2 is experimental off-chain code (dark pool, payroll, agent allowances) and is not part of that audit. Tier 3 is the legacy Groth16 pools, also listed in [LEGACY.md](LEGACY.md). The public scorecard is [docs/threat-model-scorecard.md](docs/threat-model-scorecard.md).
 
+## Experimental R&D: Shielded Crypto Options (`BTC`, `ETH`, `SOL`, `AVAX`)
+
+Testnet only, unaudited. This track studies financial privacy for fully collateralized, cash-settled European capped call and put spreads on `BTC`, `ETH`, `SOL`, and `AVAX`. Planned settlement is shielded `USDC` in `ShadePoolV2`, with user-controlled disclosure through viewing keys. The work lives under `experimental/options/` and [docs/experimental/shielded-options-spec.md](docs/experimental/shielded-options-spec.md). It is not part of the Core `ShadePoolV2` audit scope. No token is offered and there is no token sale.
+
+Job 1 (spec) and Job 2 (`OptionMarketRegistry`) are in this tree. Later jobs cover the ERC-4626 vault, the shielded options pool and ZK circuit, relayer batching, and the dApp options console.
+
 <p align="center"><img src="assets/shader-demo-infographic.png" alt="Shader Protocol end-to-end shielded transfer demo" width="100%" /></p>
 
 TypeScript SDK and Circom circuit for a shielded-note pool: Poseidon
@@ -46,6 +52,7 @@ proofs (Rust crates under `provers/`).
 - Technical docs index: [website/docs/index.html](website/docs/index.html)
 - Design notes: [docs/](docs/)
 - Architecture tiers: [docs/architecture-tiers.md](docs/architecture-tiers.md)
+- Shielded Crypto Options spec (Experimental R&D): [docs/experimental/shielded-options-spec.md](docs/experimental/shielded-options-spec.md)
 - Threat-model scorecard: [docs/threat-model-scorecard.md](docs/threat-model-scorecard.md)
 - PQ governance hand-off (29 Dec 2026): [docs/pq-governance-handoff.md](docs/pq-governance-handoff.md)
 - Reproducible builds: [docs/reproducible-builds.md](docs/reproducible-builds.md)
@@ -220,6 +227,7 @@ are not committed.
 
 ```bash
 cd contracts/evm && forge install foundry-rs/forge-std --no-git && forge test
+cd experimental/options && forge test
 cargo test --manifest-path contracts/shade-crypto/Cargo.toml
 cargo test --manifest-path contracts/near/Cargo.toml
 cd programs/shade-solana && cargo-build-sbf --features insecure-test-setup && cargo test --features insecure-test-setup

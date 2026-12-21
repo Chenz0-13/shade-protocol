@@ -639,6 +639,17 @@
         <li><span class="q">PM-5</span><h3>User-controlled disclosure</h3><p>Target: alongside PM-3 and PM-4. Viewing keys and scoped disclosure bundles, plus an optional association set or proof of innocence, off by default. Legal review before any mainnet plan.</p></li>
         <li><span class="q">PM-6</span><h3>Post-quantum readiness, independent audit, guarded rollout</h3><p>Target: after PM-3 to PM-5. Carry pool v2's post-quantum design over to SHADR transfers. A paid independent audit before any mainnet funds. A guarded beta with caps only after the audit. Not promised.</p></li>
       </ol>
+
+      <h3 class="track-head">Track: Shielded Crypto Options (BTC, ETH, SOL, AVAX) <em>(Experimental R&amp;D)</em></h3>
+      <p class="deck">Testnet only, unaudited. This Experimental R&amp;D track studies financial privacy for fully collateralized, cash-settled crypto option spreads on BTC, ETH, SOL, and AVAX. Settlement is planned in shielded USDC inside ShadePoolV2. Holders keep user-controlled disclosure through viewing keys. The track is isolated from the Core ShadePoolV2 audit scope. No dates are promised. Nothing here is live.</p>
+      <ol class="sec-body rail track">
+        <li class="now"><span class="q">SO-1 · Now</span><h3>Specification and threat model</h3><p>Write the engineering spec: capped call and put spreads, dual oracles, shielded note spending, and the eight pre-planned risks. Testnet only, unaudited.</p></li>
+        <li class="now"><span class="q">SO-2 · Now</span><h3>Option market registry</h3><p>Scaffold experimental/options with OptionMarketRegistry for BTC, ETH, SOL, and AVAX. Friday 08:00 UTC expiries, capped spread bounds, and dual-oracle settlement. Isolated from Core ShadePoolV2.</p></li>
+        <li><span class="q">SO-3</span><h3>ERC-4626 options vault</h3><p>Shared LP collateral in ShadeOptionsVault. Fully collateralized. Zero margin calls. Testnet only, unaudited.</p></li>
+        <li><span class="q">SO-4</span><h3>Shielded pool and ZK circuit</h3><p>Join-Split premium spend into an OptionNote, with change remaining a shielded USDC note. Unified anonymity set across the four crypto assets.</p></li>
+        <li><span class="q">SO-5</span><h3>Relayer batching</h3><p>Batched epoch submission, delay jitter, and gasless relay so users do not leak an EOA through public gas. Optional stealth funding with user-controlled disclosure.</p></li>
+        <li><span class="q">SO-6</span><h3>dApp options console</h3><p>Desktop three-zone console and thumb-first mobile order ticket for the same four crypto assets. Financial privacy by default. Testnet only, unaudited.</p></li>
+      </ol>
       <p class="rail-note">No dates are promised. Roadmap items describe intentions, not commitments.</p>
     </div>
   </section>
