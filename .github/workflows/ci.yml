@@ -51,6 +51,8 @@ jobs:
           cd contracts/evm
           forge install foundry-rs/forge-std --no-git
           forge test
+          cd ../../experimental/options
+          forge test
       - name: Install Agave 4.4.0
         run: |
           curl -fsSL -o /tmp/anza-install.sh https://release.anza.xyz/v4.4.0/install

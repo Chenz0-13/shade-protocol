@@ -15,6 +15,10 @@ contracts/evm/out/
 contracts/evm/cache/
 contracts/evm/broadcast/
 contracts/evm/lib/
+experimental/options/out/
+experimental/options/cache/
+experimental/options/broadcast/
+experimental/options/lib/
 contracts/evm/src/Verifier.sol
 contracts/shade-crypto/target/
 contracts/near/target/
