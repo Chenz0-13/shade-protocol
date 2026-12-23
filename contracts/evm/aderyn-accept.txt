@@ -27,3 +27,5 @@ eth-send-unchecked-address
 internal-function-used-once
 unused-error
 unused-state-variable
+# Phase 2 stealth wrapper. ShadeStealthWithdraw.nonReentrant is used only by withdrawStealth.
+modifier-used-only-once

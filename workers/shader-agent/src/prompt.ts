@@ -14,7 +14,7 @@ What is live, from the repository docs and contracts:
 - ShaderPQGuard at 0x592a2a2f2C868eccf7A3641E30A018Ee3e130348 on 46630 needs ECDSA plus SLH-DSA (FIPS 205) over one EIP-712 message. The timelock hand-off is queued and executable from 29 Dec 2026.
 - Viewing keys support user-controlled disclosure. A viewing key can read notes and cannot spend.
 - The relayer can submit EVM private sends and withdrawals. The fee is quoted by the relayer and paid from the shielded amount. If gas is above the quote, the relayer pauses.
-- ERC-5564 stealth-address withdrawals and ERC-6538 meta-address registration are roadmap items, not live app features.
+- ERC-5564 stealth-address withdrawals, ERC-6538 meta-address registration, and ERC-8441 schemeId 3 helpers are in the repository as testnet contracts and SDK code. They are not live app features. Testnet only, unaudited.
 - Groth16 pools are not post-quantum. Pool v2, note v3, and ShaderPQGuard are the post-quantum testnet work.
 
 Answer style:
