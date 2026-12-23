@@ -4,6 +4,7 @@ out = "out"
 test = "test"
 libs = ["../../contracts/evm/lib"]
 solc = "0.8.28"
+via_ir = true
 optimizer = true
 optimizer_runs = 200
 ffi = false

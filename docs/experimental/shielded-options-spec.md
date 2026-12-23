@@ -75,7 +75,7 @@ Job 2 implements this helper on `OptionMarketRegistry` as `computeSpreadPayout`.
 
 ### 3.1 ERC-4626 (`ShadeOptionsVault`)
 
-`ShadeOptionsVault` is an ERC-4626 vault whose asset is testnet `USDC`. LPs deposit `USDC` and receive vault shares. The vault posts `maxPayout` collateral when it writes a spread, then receives residual collateral after expiry. Share price accounts for locked collateral, collected premium, and paid settlement. The vault is experimental custody. It is not `ShadePoolV2`.
+`ShadeOptionsVault` is an ERC-4626 vault whose asset is testnet `USDC`. LPs deposit `USDC` and receive vault shares. The vault posts `maxPayout` collateral when it writes a spread, then receives residual collateral after expiry. Share price accounts for locked collateral, collected premium, and paid settlement. The vault is experimental custody. It is not `ShadePoolV2`. Job 3 rules are in section 11.
 
 ### 3.2 ERC-5564, ERC-6538, and ERC-8441
 
@@ -146,12 +146,12 @@ Isolated tree: `experimental/options/`.
 | --- | --- | --- |
 | Job 1 | `docs/experimental/shielded-options-spec.md` | This spec and threat model. |
 | Job 2 | `OptionMarketRegistry.sol` | Market listing, dual-oracle settlement, payout helper. |
-| Job 3 | `ShadeOptionsVault.sol` | ERC-4626 shared LP collateral. |
+| Job 3 | `ShadeOptionsVault.sol` | ERC-4626 shared LP collateral. Implemented in this tree. |
 | Job 4 | `ShadeOptionsPool.sol` and ZK circuit | Shielded premium spend, `OptionNote` tree, claims. |
 | Job 5 | Relayer batching | Epoch submission, jitter, dummy claims, gasless relay. |
 | Job 6 | dApp options console | Desktop and mobile UI. |
 
-Job 2 ships the registry, the three interfaces, and Foundry tests. Later jobs fill in the vault, pool, circuit, relayer, and console.
+Job 2 ships the registry, the three interfaces, and Foundry tests. Job 3 ships `ShadeOptionsVault` and Foundry tests. Later jobs fill in the pool, circuit, relayer, and console.
 
 ## 6. Pre-planned issues and workarounds
 
@@ -212,7 +212,7 @@ Residual leaks that this design reduces and does not erase:
 
 1. Job 1: Spec. This document.
 2. Job 2: Registry. `OptionMarketRegistry` plus Foundry tests.
-3. Job 3: ERC-4626 vault. `ShadeOptionsVault`.
+3. Job 3: ERC-4626 vault. `ShadeOptionsVault` is implemented in `experimental/options`.
 4. Job 4: Shielded pool and ZK circuit. Join-Split, `OptionNote`, claims.
 5. Job 5: Relayer batching. Epochs, jitter, dummy claims, gasless relay.
 6. Job 6: dApp options console. Desktop three-zone layout and mobile bottom sheets.
@@ -232,3 +232,23 @@ Each job stays on testnet. Each job stays unaudited until a later independent re
 - Owner or `ShaderPQGuard` governance, including emergency pause.
 - `recordSettlementPrice` locks the median once, after expiry, only if both feeds are fresh and inside deviation.
 - `computeSpreadPayout` is pure, overflow-safe, and capped at `maxPayout`.
+
+## 11. Job 3 vault rules
+
+`ShadeOptionsVault` is implemented in `experimental/options/src/ShadeOptionsVault.sol`. Testnet only, unaudited. It is experimental custody. It is not `ShadePoolV2`. Financial privacy with user-controlled disclosure stays in the later shielded pool.
+
+The vault is an ERC-4626 share token over 6 decimal testnet `USDC`. Share price includes idle `USDC`, reserved collateral, collected premium, and settlement payouts.
+
+Inflation protection uses the OpenZeppelin virtual shares and virtual assets offset: `shares = assets * (supply + 10^decimalsOffset) / (assets + 1)` with `decimalsOffset = 6`. A deposit that would mint zero shares reverts, so the depositor keeps the `USDC`.
+
+Collateral rules:
+
+- `reservedCollateral` is `USDC` locked to back open capped spreads. `lockedCollateral()` returns the same value.
+- `availableLiquidity() = totalAssets() - reservedCollateral`.
+- `maxUtilizationBps` defaults to 8000 and cannot be set above 9500.
+- `lockCollateral` and `reserveCollateral` revert unless `reservedCollateral + amount <= totalAssets * maxUtilizationBps / 10_000` and `amount <= availableLiquidity()`.
+- `paySettlement` reverts unless `payout <= reservedToRelease`. It releases `reservedToRelease` and transfers `payout` to the settlement receiver. Residual collateral stays in the vault for LPs.
+- `maxWithdraw` and `maxRedeem` are capped by `availableLiquidity()`, so an LP cannot withdraw collateral that backs an open spread.
+- The owner configures the vault and the options pool. Only the options pool can reserve, release, collect premium, and settle.
+- Deposit and withdrawal pauses stop LP entry and exit. Settlement accounting still runs, so reserved collateral is not trapped.
+- Market locks from `lockCollateral` stay separate from unattributed reserves from `reserveCollateral`. A release must name the same bucket.
