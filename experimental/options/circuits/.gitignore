@@ -1,0 +1,5 @@
+build/
+*.r1cs
+*.sym
+*.wtns
+*.zkey
