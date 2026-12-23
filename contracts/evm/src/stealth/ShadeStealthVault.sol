@@ -13,6 +13,7 @@ contract ShadeStealthVault {
 
     error NotFactory();
     error TransferFailed();
+    error ZeroStealthAddress();
 
     constructor() {
         factory = msg.sender;
@@ -23,6 +24,7 @@ contract ShadeStealthVault {
     /// Pull any claimable pool balance, then forward the vault's ETH or token balance to `stealthAddress`.
     function deliver(ShadePoolV2 pool, address stealthAddress) external {
         if (msg.sender != factory) revert NotFactory();
+        if (stealthAddress == address(0)) revert ZeroStealthAddress();
         if (pool.owed(address(this)) != 0) {
             pool.claim();
         }

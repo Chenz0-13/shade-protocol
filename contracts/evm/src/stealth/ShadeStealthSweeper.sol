@@ -138,6 +138,8 @@ contract ShadeStealthSweeper {
         if (signer != auth.stealth) revert WrongSigner();
         nonceUsed[auth.stealth][auth.nonce] = true;
 
+        // The stealth key signed this sweep. `from` is that signer, not an arbitrary address.
+        // slither-disable-next-line arbitrary-send-erc20
         if (!IERC20Sweep(auth.token).transferFrom(auth.stealth, address(this), auth.amount)) revert TransferFailed();
 
         if (auth.fee != 0) {
