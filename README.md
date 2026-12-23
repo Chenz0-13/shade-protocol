@@ -34,7 +34,7 @@ What a reviewer should read first is [docs/architecture-tiers.md](docs/architect
 
 Testnet only, unaudited. This track studies financial privacy for fully collateralized, cash-settled European capped call and put spreads on `BTC`, `ETH`, `SOL`, and `AVAX`. Planned settlement is shielded `USDC` in `ShadePoolV2`, with user-controlled disclosure through viewing keys. The work lives under `experimental/options/` and [docs/experimental/shielded-options-spec.md](docs/experimental/shielded-options-spec.md). It is not part of the Core `ShadePoolV2` audit scope. No token is offered and there is no token sale.
 
-Job 1 (spec) and Job 2 (`OptionMarketRegistry`) are in this tree. Later jobs cover the ERC-4626 vault, the shielded options pool and ZK circuit, relayer batching, and the dApp options console.
+Job 1 (spec), Job 2 (`OptionMarketRegistry`), and Job 3 (`ShadeOptionsVault`) are in this tree. Later jobs cover the shielded options pool and ZK circuit, relayer batching, and the dApp options console.
 
 <p align="center"><img src="assets/shader-demo-infographic.png" alt="Shader Protocol end-to-end shielded transfer demo" width="100%" /></p>
 

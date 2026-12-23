@@ -38,7 +38,8 @@ Testnet only, unaudited. This Experimental R&D track studies financial privacy f
 | --- | --- | --- |
 | Shielded Crypto Options spec | `docs/experimental/shielded-options-spec.md` | Design only. Testnet only, unaudited. |
 | `OptionMarketRegistry` | `experimental/options/src/OptionMarketRegistry.sol` | Job 2 scaffold. Dual-oracle expiry settlement for `BTC`, `ETH`, `SOL`, and `AVAX`. Isolated from Core `ShadePoolV2`. |
-| Options interfaces | `experimental/options/src/interfaces/` | `IOptionMarketRegistry`, `IShadeOptionsVault`, `IShadeOptionsPool`. Vault, pool, circuit, relayer, and console are later jobs. |
+| `ShadeOptionsVault` | `experimental/options/src/ShadeOptionsVault.sol` | Job 3 ERC-4626 shared LP collateral. Fully collateralized capped spreads. Isolated from Core `ShadePoolV2`. |
+| Options interfaces | `experimental/options/src/interfaces/` | `IOptionMarketRegistry`, `IShadeOptionsVault`, `IShadeOptionsPool`. Pool, circuit, relayer, and console are later jobs. |
 
 ## Tier 3 — Legacy / deprecated
 
